@@ -69,7 +69,7 @@ export function SoundboardPopover({ theme, onPlayClip, onStopClip, onClose }: So
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           {SOUNDBOARD_ITEMS.map((item) => (
             <motion.button
               key={item.id}

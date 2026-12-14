@@ -1,19 +1,13 @@
 import { useRef, useEffect, useCallback } from 'react';
 import type { AudioClipId, SoundMode } from '../types';
 
-export type SoundType = 'point' | 'minus' | 'truco' | 'correu' | 'maoDe11' | 'win' | 'undo' | 'click';
+export type SoundType = 'point' | 'minus' | 'truco' | 'trucoWin' | 'correu' | 'maoDe11' | 'win' | 'undo' | 'click';
 
 const CLIP_FILES: Record<AudioClipId, string> = {
   truco: 'sounds/truco.mp3',
-  'zap-matou': 'sounds/zap-matou.mp3',
-  amaral: 'sounds/amaral.mp3',
-  'pato-quack': 'sounds/pato-quack.mp3',
-  'cuak-pato': 'sounds/cuak-pato.mp3',
-  'pato-risada': 'sounds/pato-risada.mp3',
-  'toma-marreco': 'sounds/toma-marreco.mp3',
+  toma: 'sounds/toma.mp3',
+  quack: 'sounds/quack.mp3',
 };
-
-const DUCK_CLIPS: AudioClipId[] = ['pato-quack', 'cuak-pato', 'pato-risada'];
 
 function createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer {
   const sampleRate = ctx.sampleRate;
@@ -31,7 +25,6 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
   const noiseBufRef = useRef<AudioBuffer | null>(null);
   const clipPoolRef = useRef<Partial<Record<AudioClipId, HTMLAudioElement>>>({});
   const activeClipRef = useRef<HTMLAudioElement | null>(null);
-  const duckCounterRef = useRef(0);
 
   const getCtx = useCallback(() => {
     if (!audioCtxRef.current) {
@@ -65,9 +58,10 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
     const initAudio = () => {
       try {
         getCtx();
-        // Warm up primary clips
+        // Warm up clips
         getClipAudio('truco');
-        getClipAudio('pato-quack');
+        getClipAudio('toma');
+        getClipAudio('quack');
       } catch {
         // ignore
       }
@@ -211,10 +205,7 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
           playTableSlam(ctx, now, lvl);
 
           if (mode === 'divertido') {
-            if (lvl === 1) playClip('truco', 0.95);
-            else if (lvl === 2) playClip('amaral', 0.92);
-            else if (lvl === 3) playClip('zap-matou', 0.92);
-            else playClip('truco', 1.0);
+            playClip('truco', 0.96);
             return;
           }
 
@@ -244,11 +235,30 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
           return;
         }
 
+        if (type === 'trucoWin') {
+          if (mode === 'divertido') {
+            playClip('toma', 0.96);
+            return;
+          }
+          // Classic punchy confirmation chord
+          [392.0, 587.33].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + i * 0.05);
+            gain.gain.setValueAtTime(0.22, now + i * 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32 + i * 0.05);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + i * 0.05);
+            osc.stop(now + 0.38);
+          });
+          return;
+        }
+
         if (type === 'correu') {
           if (mode === 'divertido') {
-            const clip = DUCK_CLIPS[duckCounterRef.current % DUCK_CLIPS.length];
-            duckCounterRef.current += 1;
-            playClip(clip, 0.95);
+            playClip('quack', 0.98);
             return;
           }
 
@@ -285,7 +295,7 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
 
         if (type === 'win') {
           if (mode === 'divertido') {
-            playClip('toma-marreco', 0.95);
+            playClip('toma', 0.96);
           }
 
           const notes = [293.66, 369.99, 440.0, 587.33, 659.25];

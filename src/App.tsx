@@ -209,6 +209,9 @@ export default function App() {
         [team]: { ...prev[team], points: newPoints },
       }));
 
+      const wasEscalatedWin = consumeStake && stakeIndex > 0 && !options?.isFold;
+      const stakeLabelForNote = wasEscalatedWin ? `Ganhou ${currentStep.label}` : options?.note;
+
       setPointLog((prev) => [
         {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -216,7 +219,7 @@ export default function App() {
           teamName: state[team].name,
           delta: actualDelta,
           resultingScore: newPoints,
-          note: options?.note,
+          note: stakeLabelForNote,
           time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
         },
         ...prev.slice(0, 39),
@@ -231,6 +234,9 @@ export default function App() {
       } else if (options?.isFold) {
         playSound('correu');
         vibrate([35, 25, 35]);
+      } else if (wasEscalatedWin) {
+        playSound('trucoWin');
+        vibrate([45, 25, 65]);
       } else if (newPoints === 11 && prevPoints < 11) {
         playSound('maoDe11');
         vibrate([40, 35, 65]);
@@ -242,7 +248,7 @@ export default function App() {
         vibrate(18);
       }
     },
-    [winner, state, stakeIndex, triggerUndo, handleWin, playSound, vibrate],
+    [winner, state, stakeIndex, currentStep.label, triggerUndo, handleWin, playSound, vibrate],
   );
 
   const handleOpponentFold = useCallback(
@@ -727,7 +733,7 @@ export default function App() {
                 </label>
                 <div className="grid grid-cols-2 gap-2.5">
                   {([
-                    { id: 'divertido', title: 'Zoação & Vozes', desc: 'Trucooo, Pato, Zap, Amaral' },
+                    { id: 'divertido', title: 'Zoação & Vozes', desc: 'Trucooo, Toma e Quack' },
                     { id: 'classico', title: 'Clássico Acústico', desc: 'Apenas mesa e cartas' },
                   ] as { id: SoundMode; title: string; desc: string }[]).map((m) => {
                     const active = settings.soundMode === m.id;

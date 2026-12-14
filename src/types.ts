@@ -6,14 +6,7 @@ export type ThemeId = 'clube' | 'boteco' | 'ardosia';
 
 export type SoundMode = 'divertido' | 'classico';
 
-export type AudioClipId =
-  | 'truco'
-  | 'zap-matou'
-  | 'amaral'
-  | 'pato-quack'
-  | 'cuak-pato'
-  | 'pato-risada'
-  | 'toma-marreco';
+export type AudioClipId = 'truco' | 'toma' | 'quack';
 
 export interface TeamState {
   name: string;

@@ -20,11 +20,8 @@ export const WIN_DISPLAY_DURATION_MS = 3400;
 
 export const SOUNDBOARD_ITEMS: SoundboardItem[] = [
   { id: 'truco', label: 'TRUCOOO!', tag: 'Grito' },
-  { id: 'zap-matou', label: 'Zap matou 7!', tag: 'Manilha' },
-  { id: 'amaral', label: 'Amaral!', tag: 'Clássico' },
-  { id: 'toma-marreco', label: 'Toma Marreco!', tag: 'Vitória' },
-  { id: 'pato-quack', label: 'Quack! Pato', tag: 'Correu' },
-  { id: 'pato-risada', label: 'Risada de Pato', tag: 'Zoação' },
+  { id: 'toma', label: 'TOMA!', tag: 'Ganhou' },
+  { id: 'quack', label: 'Quack!', tag: 'Correu' },
 ];
 
 export const VARIANT_STAKES: Record<TrucoVariant, StakeStep[]> = {
