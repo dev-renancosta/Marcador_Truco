@@ -1,8 +1,9 @@
 import type { GameSettings, GameState, SoundboardItem, StakeStep, ThemeId, ThemePalette, TrucoVariant } from './types';
 
 export const INITIAL_STATE: GameState = {
-  us: { name: 'NÓS', points: 0, wins: 0 },
-  them: { name: 'ELES', points: 0, wins: 0 },
+  us: { name: 'NÓS', points: 0, wins: 0, ducks: 0 },
+  them: { name: 'ELES', points: 0, wins: 0, ducks: 0 },
+  dealer: 'us',
 };
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -10,13 +11,14 @@ export const DEFAULT_SETTINGS: GameSettings = {
   theme: 'clube',
   soundEnabled: true,
   soundMode: 'divertido',
+  voiceNarration: false,
+  showDealer: true,
   hapticsEnabled: true,
   flipOpponent: false,
 };
 
 export const WIN_POINTS = 12;
 export const DANGER_THRESHOLD = 10;
-export const WIN_DISPLAY_DURATION_MS = 3400;
 
 export const SOUNDBOARD_ITEMS: SoundboardItem[] = [
   { id: 'truco', label: 'TRUCOOO!', tag: 'Grito' },

@@ -1,5 +1,5 @@
 const BASE = '/Marcador_Truco/';
-const CACHE_NAME = 'truco-cache-v7';
+const CACHE_NAME = 'truco-cache-v8';
 const PRECACHE_URLS = [
   BASE,
   BASE + 'index.html',

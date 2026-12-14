@@ -12,11 +12,13 @@ export interface TeamState {
   name: string;
   points: number;
   wins: number;
+  ducks: number;
 }
 
 export interface GameState {
   us: TeamState;
   them: TeamState;
+  dealer: Team;
 }
 
 export interface GameSettings {
@@ -24,6 +26,8 @@ export interface GameSettings {
   theme: ThemeId;
   soundEnabled: boolean;
   soundMode: SoundMode;
+  voiceNarration: boolean;
+  showDealer: boolean;
   hapticsEnabled: boolean;
   flipOpponent: boolean;
 }
@@ -45,6 +49,8 @@ export interface MatchRecord {
   themName: string;
   usWins: number;
   themWins: number;
+  usDucks?: number;
+  themDucks?: number;
   variant?: TrucoVariant;
 }
 

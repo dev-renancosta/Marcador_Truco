@@ -10,6 +10,8 @@ import {
   Volume2,
   Vibrate,
   FlipVertical2,
+  Mic,
+  Shuffle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -21,6 +23,7 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { WinnerOverlay } from './components/WinnerOverlay';
 
 import { useAudio } from './hooks/useAudio';
+import { useSpeech } from './hooks/useSpeech';
 import { useWakeLock } from './hooks/useWakeLock';
 import { usePWAInstall } from './hooks/usePWAInstall';
 
@@ -29,10 +32,33 @@ import {
   INITIAL_STATE,
   DEFAULT_SETTINGS,
   WIN_POINTS,
-  WIN_DISPLAY_DURATION_MS,
   THEMES,
   VARIANT_STAKES,
 } from './constants';
+
+function hydrateGameState(raw: string | null): GameState {
+  if (!raw) return INITIAL_STATE;
+  try {
+    const parsed = JSON.parse(raw);
+    return {
+      us: {
+        name: parsed?.us?.name ?? 'NÓS',
+        points: Number(parsed?.us?.points ?? 0),
+        wins: Number(parsed?.us?.wins ?? 0),
+        ducks: Number(parsed?.us?.ducks ?? 0),
+      },
+      them: {
+        name: parsed?.them?.name ?? 'ELES',
+        points: Number(parsed?.them?.points ?? 0),
+        wins: Number(parsed?.them?.wins ?? 0),
+        ducks: Number(parsed?.them?.ducks ?? 0),
+      },
+      dealer: parsed?.dealer === 'them' ? 'them' : 'us',
+    };
+  } catch {
+    return INITIAL_STATE;
+  }
+}
 
 export default function App() {
   useWakeLock();
@@ -48,6 +74,7 @@ export default function App() {
   });
 
   const { playSound, playClip, stopClip } = useAudio(settings.soundEnabled, settings.soundMode);
+  const { speak, cancelSpeech } = useSpeech(settings.soundEnabled && settings.voiceNarration);
   const theme = THEMES[settings.theme] || THEMES.clube;
   const stakes = VARIANT_STAKES[settings.variant] || VARIANT_STAKES.paulista;
 
@@ -60,14 +87,7 @@ export default function App() {
     [settings.hapticsEnabled],
   );
 
-  const [state, setState] = useState<GameState>(() => {
-    try {
-      const saved = localStorage.getItem('truco_state');
-      return saved ? JSON.parse(saved) : INITIAL_STATE;
-    } catch {
-      return INITIAL_STATE;
-    }
-  });
+  const [state, setState] = useState<GameState>(() => hydrateGameState(localStorage.getItem('truco_state')));
 
   const [history, setHistory] = useState<MatchRecord[]>(() => {
     try {
@@ -87,11 +107,12 @@ export default function App() {
   const [historyTab, setHistoryTab] = useState<'matches' | 'log'>('matches');
   const [showSettings, setShowSettings] = useState(false);
   const [winner, setWinner] = useState<Team | null>(null);
-  const winTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Fun fold banner ("🦆 Correu! +1 para NÓS")
+  // Duck/Correu visual feedback
   const [foldBanner, setFoldBanner] = useState<string | null>(null);
+  const [foldedStamp, setFoldedStamp] = useState<{ team: Team; ts: number } | null>(null);
   const foldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stampTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Undo system
   const [undoSnapshot, setUndoSnapshot] = useState<{ state: GameState; stakeIndex: number } | null>(null);
@@ -164,13 +185,10 @@ export default function App() {
   }, [undoSnapshot, playSound, vibrate]);
 
   const finalizeWin = useCallback((winningTeam: Team) => {
-    if (winTimerRef.current) {
-      clearTimeout(winTimerRef.current);
-      winTimerRef.current = null;
-    }
     setState((prev) => ({
       us: { ...prev.us, points: 0, wins: prev.us.wins + (winningTeam === 'us' ? 1 : 0) },
       them: { ...prev.them, points: 0, wins: prev.them.wins + (winningTeam === 'them' ? 1 : 0) },
+      dealer: prev.dealer === 'us' ? 'them' : 'us',
     }));
     setPointLog([]);
     setStakeIndex(0);
@@ -178,23 +196,24 @@ export default function App() {
   }, []);
 
   const handleWin = useCallback(
-    (team: Team) => {
+    (team: Team, winnerName: string) => {
       playSound('win');
       vibrate([80, 45, 80, 45, 180]);
       setWinner(team);
       setShowUndo(false);
       setStakeIndex(0);
-
-      if (winTimerRef.current) clearTimeout(winTimerRef.current);
-      winTimerRef.current = setTimeout(() => {
-        finalizeWin(team);
-      }, WIN_DISPLAY_DURATION_MS);
+      speak(`${winnerName} venceu a queda!`, 950);
     },
-    [playSound, vibrate, finalizeWin],
+    [playSound, vibrate, speak],
   );
 
   const addPoints = useCallback(
-    (team: Team, delta: number, consumeStake = false, options?: { isFold?: boolean; note?: string }) => {
+    (
+      team: Team,
+      delta: number,
+      consumeStake = false,
+      options?: { isFold?: boolean; foldingTeam?: Team; note?: string },
+    ) => {
       if (winner) return;
 
       const prevPoints = state[team].points;
@@ -204,10 +223,21 @@ export default function App() {
       const actualDelta = newPoints - prevPoints;
       triggerUndo(state, stakeIndex);
 
-      setState((prev) => ({
-        ...prev,
-        [team]: { ...prev[team], points: newPoints },
-      }));
+      const nextUsPoints = team === 'us' ? newPoints : state.us.points;
+      const nextThemPoints = team === 'them' ? newPoints : state.them.points;
+
+      setState((prev) => {
+        const next: GameState = {
+          us: { ...prev.us },
+          them: { ...prev.them },
+          dealer: actualDelta > 0 ? (prev.dealer === 'us' ? 'them' : 'us') : prev.dealer,
+        };
+        next[team].points = newPoints;
+        if (options?.foldingTeam) {
+          next[options.foldingTeam].ducks += 1;
+        }
+        return next;
+      });
 
       const wasEscalatedWin = consumeStake && stakeIndex > 0 && !options?.isFold;
       const stakeLabelForNote = wasEscalatedWin ? `Ganhou ${currentStep.label}` : options?.note;
@@ -230,43 +260,61 @@ export default function App() {
       }
 
       if (newPoints >= WIN_POINTS) {
-        setTimeout(() => handleWin(team), 90);
+        setTimeout(() => handleWin(team, state[team].name), 90);
       } else if (options?.isFold) {
         playSound('correu');
         vibrate([35, 25, 35]);
+        const loserName = options.foldingTeam ? state[options.foldingTeam].name : '';
+        speak(`${loserName} correu! ${state.us.name} ${nextUsPoints}, ${state.them.name} ${nextThemPoints}`, 650);
       } else if (wasEscalatedWin) {
         playSound('trucoWin');
         vibrate([45, 25, 65]);
+        speak(`${state[team].name} levou! ${nextUsPoints} a ${nextThemPoints}`, 900);
+      } else if (nextUsPoints === 11 && nextThemPoints === 11) {
+        playSound('maoDe11');
+        vibrate([45, 35, 75]);
+        speak('Mão de ferro! Onze a onze!', 250);
       } else if (newPoints === 11 && prevPoints < 11) {
         playSound('maoDe11');
         vibrate([40, 35, 65]);
+        speak(`Mão de onze para ${state[team].name}!`, 250);
       } else if (actualDelta > 0) {
         playSound('point', newPoints);
         vibrate(38);
+        speak(`${state.us.name} ${nextUsPoints}, ${state.them.name} ${nextThemPoints}`, 180);
       } else {
         playSound('minus');
         vibrate(18);
       }
     },
-    [winner, state, stakeIndex, currentStep.label, triggerUndo, handleWin, playSound, vibrate],
+    [winner, state, stakeIndex, currentStep.label, triggerUndo, handleWin, playSound, vibrate, speak],
   );
 
-  const handleOpponentFold = useCallback(
-    (winningTeam: Team) => {
+  // Inverted Correu: user taps "🦆 Correu" ON THE TEAM THAT FLED -> points go to the OTHER team!
+  const handleTeamFolded = useCallback(
+    (foldingTeam: Team) => {
       if (winner || stakeIndex === 0) return;
+      const winningTeam: Team = foldingTeam === 'us' ? 'them' : 'us';
       const pts = previousStake;
       const label = currentStep.label;
+      const loserName = state[foldingTeam].name;
+      const winnerName = state[winningTeam].name;
+
       addPoints(winningTeam, pts, true, {
         isFold: true,
-        note: `Correu do ${label}`,
+        foldingTeam,
+        note: `${loserName} correu (${label})`,
       });
 
-      const loserName = winningTeam === 'us' ? state.them.name : state.us.name;
-      setFoldBanner(`🦆 ${loserName} correu! +${pts} para ${state[winningTeam].name}`);
+      setFoldedStamp({ team: foldingTeam, ts: Date.now() });
+      if (stampTimerRef.current) clearTimeout(stampTimerRef.current);
+      stampTimerRef.current = setTimeout(() => setFoldedStamp(null), 1350);
+
+      setFoldBanner(`🦆 ${loserName} correu! +${pts} para ${winnerName}`);
       if (foldTimerRef.current) clearTimeout(foldTimerRef.current);
-      foldTimerRef.current = setTimeout(() => setFoldBanner(null), 2200);
+      foldTimerRef.current = setTimeout(() => setFoldBanner(null), 2300);
     },
-    [winner, stakeIndex, previousStake, currentStep.label, addPoints, state],
+    [winner, stakeIndex, previousStake, currentStep.label, state, addPoints],
   );
 
   const handleEscalateStake = useCallback(() => {
@@ -287,6 +335,12 @@ export default function App() {
     vibrate(18);
   }, [playSound, stopClip, vibrate]);
 
+  const handleToggleDealer = useCallback(() => {
+    setState((prev) => ({ ...prev, dealer: prev.dealer === 'us' ? 'them' : 'us' }));
+    playSound('click');
+    vibrate(15);
+  }, [playSound, vibrate]);
+
   const handleRename = useCallback((team: Team, newName: string) => {
     setState((prev) => ({
       ...prev,
@@ -296,9 +350,10 @@ export default function App() {
 
   const resetMatch = useCallback(() => {
     showConfirm(
-      'Os pontos da queda atual voltarão para zero. As quedas vencidas serão mantidas.',
+      'Os pontos da queda atual voltarão para zero. As quedas vencidas e o Patômetro serão mantidos.',
       () => {
         setState((prev) => ({
+          ...prev,
           us: { ...prev.us, points: 0 },
           them: { ...prev.them, points: 0 },
         }));
@@ -306,16 +361,17 @@ export default function App() {
         setStakeIndex(0);
         setConfirmDialog(null);
         stopClip();
+        cancelSpeech();
         playSound('undo');
       },
       'Zerar queda atual?',
       'Zerar',
     );
-  }, [showConfirm, stopClip, playSound]);
+  }, [showConfirm, stopClip, cancelSpeech, playSound]);
 
   const newGame = useCallback(() => {
     showConfirm(
-      'Isso encerrará a série atual e salvará o placar de quedas no histórico.',
+      'Isso encerrará a série atual e salvará o placar de quedas e o Patômetro no histórico.',
       () => {
         if (state.us.wins > 0 || state.them.wins > 0) {
           setHistory((prev) => [
@@ -331,26 +387,30 @@ export default function App() {
               themName: state.them.name,
               usWins: state.us.wins,
               themWins: state.them.wins,
+              usDucks: state.us.ducks,
+              themDucks: state.them.ducks,
               variant: settings.variant,
             },
             ...prev,
           ]);
         }
         setState({
-          us: { name: state.us.name, points: 0, wins: 0 },
-          them: { name: state.them.name, points: 0, wins: 0 },
+          us: { name: state.us.name, points: 0, wins: 0, ducks: 0 },
+          them: { name: state.them.name, points: 0, wins: 0, ducks: 0 },
+          dealer: 'us',
         });
         setPointLog([]);
         setStakeIndex(0);
         setConfirmDialog(null);
         setShowSettings(false);
         stopClip();
+        cancelSpeech();
         playSound('undo');
       },
       'Encerrar jogo atual?',
       'Encerrar',
     );
-  }, [showConfirm, state, settings.variant, stopClip, playSound]);
+  }, [showConfirm, state, settings.variant, stopClip, cancelSpeech, playSound]);
 
   const clearHistory = useCallback(() => {
     showConfirm(
@@ -367,9 +427,14 @@ export default function App() {
   const updateSetting = <K extends keyof GameSettings>(key: K, value: GameSettings[K]) => {
     setSettings((prev) => ({ ...prev, [key]: value }));
     if (key === 'variant') setStakeIndex(0);
-    if (key === 'soundEnabled' && value === false) stopClip();
+    if (key === 'soundEnabled' && value === false) {
+      stopClip();
+      cancelSpeech();
+    }
     playSound('click');
   };
+
+  const loserTeam: Team | null = winner ? (winner === 'us' ? 'them' : 'us') : null;
 
   return (
     <motion.main
@@ -385,12 +450,15 @@ export default function App() {
         data={state.them}
         theme={theme}
         currentStake={currentStep.points}
-        previousStake={previousStake}
         stakeLabel={currentStep.label}
         isStakeEscalated={stakeIndex > 0}
         isMaoDeFerro={isMaoDeFerro}
+        isDealer={state.dealer === 'them'}
+        showDealer={settings.showDealer}
+        justFoldedTimestamp={foldedStamp?.team === 'them' ? foldedStamp.ts : null}
         onAdd={(p, consume) => addPoints('them', p, consume)}
-        onOpponentFold={() => handleOpponentFold('them')}
+        onThisTeamFolded={() => handleTeamFolded('them')}
+        onToggleDealer={handleToggleDealer}
         onRename={(name) => handleRename('them', name)}
         isWinner={winner === 'them'}
         inverted={true}
@@ -433,12 +501,15 @@ export default function App() {
         data={state.us}
         theme={theme}
         currentStake={currentStep.points}
-        previousStake={previousStake}
         stakeLabel={currentStep.label}
         isStakeEscalated={stakeIndex > 0}
         isMaoDeFerro={isMaoDeFerro}
+        isDealer={state.dealer === 'us'}
+        showDealer={settings.showDealer}
+        justFoldedTimestamp={foldedStamp?.team === 'us' ? foldedStamp.ts : null}
         onAdd={(p, consume) => addPoints('us', p, consume)}
-        onOpponentFold={() => handleOpponentFold('us')}
+        onThisTeamFolded={() => handleTeamFolded('us')}
+        onToggleDealer={handleToggleDealer}
         onRename={(name) => handleRename('us', name)}
         isWinner={winner === 'us'}
       />
@@ -494,7 +565,7 @@ export default function App() {
               if (!settings.soundEnabled) {
                 setSettings((prev) => ({ ...prev, soundEnabled: true }));
               }
-              playClip(id, 0.95);
+              playClip(id, 0.96);
               vibrate(30);
             }}
             onStopClip={stopClip}
@@ -506,7 +577,7 @@ export default function App() {
           <Modal
             onClose={() => setShowHistory(false)}
             title="Histórico"
-            subtitle="Quedas registradas e lances da rodada atual"
+            subtitle="Quedas registradas, Patômetro e lances da rodada atual"
             theme={theme}
           >
             {/* Tabs */}
@@ -590,6 +661,11 @@ export default function App() {
                               <div className="font-score font-black text-3xl mt-0.5" style={{ color: usWon ? theme.inkPrimary : theme.inkMuted }}>
                                 {h.usWins}
                               </div>
+                              {(h.usDucks ?? 0) > 0 && (
+                                <div className="text-[11px] mt-0.5" style={{ color: theme.gold }}>
+                                  🦆 {h.usDucks}×
+                                </div>
+                              )}
                             </div>
                             <div className="font-editorial text-sm px-3 opacity-40">×</div>
                             <div className="flex-1 text-center">
@@ -603,6 +679,11 @@ export default function App() {
                               <div className="font-score font-black text-3xl mt-0.5" style={{ color: themWon ? theme.inkPrimary : theme.inkMuted }}>
                                 {h.themWins}
                               </div>
+                              {(h.themDucks ?? 0) > 0 && (
+                                <div className="text-[11px] mt-0.5" style={{ color: theme.gold }}>
+                                  🦆 {h.themDucks}×
+                                </div>
+                              )}
                             </div>
                           </div>
                         </motion.div>
@@ -881,6 +962,46 @@ export default function App() {
                 </button>
 
                 <button
+                  onClick={() => updateSetting('voiceNarration', !settings.voiceNarration)}
+                  className="w-full flex items-center justify-between px-4 py-3.5"
+                  style={{ borderColor: theme.borderSubtle }}
+                >
+                  <span className="flex items-center gap-3 text-sm font-semibold" style={{ color: theme.inkPrimary }}>
+                    <Mic size={16} style={{ color: theme.gold }} />
+                    Narração do placar (Voz PT-BR)
+                  </span>
+                  <span
+                    className="w-11 h-6 rounded-full p-0.5 transition-colors flex items-center"
+                    style={{
+                      backgroundColor: settings.voiceNarration ? theme.gold : 'rgba(255,255,255,0.14)',
+                      justifyContent: settings.voiceNarration ? 'flex-end' : 'flex-start',
+                    }}
+                  >
+                    <span className="w-5 h-5 rounded-full bg-white shadow" />
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => updateSetting('showDealer', !settings.showDealer)}
+                  className="w-full flex items-center justify-between px-4 py-3.5"
+                  style={{ borderColor: theme.borderSubtle }}
+                >
+                  <span className="flex items-center gap-3 text-sm font-semibold" style={{ color: theme.inkPrimary }}>
+                    <Shuffle size={16} style={{ color: theme.gold }} />
+                    Indicar quem dá as cartas
+                  </span>
+                  <span
+                    className="w-11 h-6 rounded-full p-0.5 transition-colors flex items-center"
+                    style={{
+                      backgroundColor: settings.showDealer ? theme.gold : 'rgba(255,255,255,0.14)',
+                      justifyContent: settings.showDealer ? 'flex-end' : 'flex-start',
+                    }}
+                  >
+                    <span className="w-5 h-5 rounded-full bg-white shadow" />
+                  </span>
+                </button>
+
+                <button
                   onClick={() => updateSetting('hapticsEnabled', !settings.hapticsEnabled)}
                   className="w-full flex items-center justify-between px-4 py-3.5"
                   style={{ borderColor: theme.borderSubtle }}
@@ -964,15 +1085,20 @@ export default function App() {
           />
         )}
 
-        {winner && (
+        {winner && loserTeam && (
           <WinnerOverlay
             winnerName={state[winner].name}
+            loserName={state[loserTeam].name}
+            winnerPoints={state[winner].points}
+            loserPoints={state[loserTeam].points}
             usName={state.us.name}
             themName={state.them.name}
             usWins={state.us.wins + (winner === 'us' ? 1 : 0)}
             themWins={state.them.wins + (winner === 'them' ? 1 : 0)}
+            loserDucks={state[loserTeam].ducks}
+            totalDucks={state.us.ducks + state.them.ducks}
             theme={theme}
-            onDismiss={() => finalizeWin(winner)}
+            onNextRound={() => finalizeWin(winner)}
           />
         )}
       </AnimatePresence>

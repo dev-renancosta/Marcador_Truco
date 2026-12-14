@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Crown, Pencil, Check } from 'lucide-react';
+import { Crown, Pencil, Check, Minus } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import type { Team, TeamState, ThemePalette } from '../types';
 import { DANGER_THRESHOLD, WIN_POINTS } from '../constants';
@@ -10,12 +10,15 @@ interface TeamAreaProps {
   data: TeamState;
   theme: ThemePalette;
   currentStake: number;
-  previousStake: number;
   stakeLabel: string;
   isStakeEscalated: boolean;
   isMaoDeFerro: boolean;
+  isDealer: boolean;
+  showDealer: boolean;
+  justFoldedTimestamp: number | null;
   onAdd: (points: number, consumeStake?: boolean) => void;
-  onOpponentFold: () => void;
+  onThisTeamFolded: () => void;
+  onToggleDealer: () => void;
   onRename: (newName: string) => void;
   isWinner: boolean;
   inverted?: boolean;
@@ -27,12 +30,15 @@ export function TeamArea({
   data,
   theme,
   currentStake,
-  previousStake,
   stakeLabel,
   isStakeEscalated,
   isMaoDeFerro,
+  isDealer,
+  showDealer,
+  justFoldedTimestamp,
   onAdd,
-  onOpponentFold,
+  onThisTeamFolded,
+  onToggleDealer,
   onRename,
   isWinner,
   inverted = false,
@@ -72,38 +78,30 @@ export function TeamArea({
   };
 
   // Floating delta feedback
-  const [deltaFeedback, setDeltaFeedback] = useState<{ id: number; value: number; note?: string } | null>(null);
+  const [deltaFeedback, setDeltaFeedback] = useState<{ id: number; value: number } | null>(null);
   const deltaTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const triggerPoints = (points: number, consumeStake = false, note?: string) => {
-    setDeltaFeedback({ id: Date.now(), value: points, note });
+  const triggerPoints = (points: number, consumeStake = false) => {
+    setDeltaFeedback({ id: Date.now(), value: points });
     if (deltaTimer.current) clearTimeout(deltaTimer.current);
-    deltaTimer.current = setTimeout(() => setDeltaFeedback(null), 850);
+    deltaTimer.current = setTimeout(() => setDeltaFeedback(null), 750);
     onAdd(points, consumeStake);
   };
 
-  const triggerFold = () => {
-    setDeltaFeedback({ id: Date.now(), value: previousStake, note: 'CORREU!' });
-    if (deltaTimer.current) clearTimeout(deltaTimer.current);
-    deltaTimer.current = setTimeout(() => setDeltaFeedback(null), 950);
-    onOpponentFold();
-  };
-
-  // Touch gestures on the score zone
+  // Touch gestures on the score zone (swipe up +1, swipe down -1)
   const touchStartY = useRef(0);
-  const lastTap = useRef(0);
   const [showGestureHint, setShowGestureHint] = useState(false);
 
   useEffect(() => {
     if (!inverted) {
-      const seen = localStorage.getItem('truco_gesture_hint_v2');
+      const seen = localStorage.getItem('truco_gesture_hint_v3');
       if (!seen) setShowGestureHint(true);
     }
   }, [inverted]);
 
   const dismissHint = () => {
     setShowGestureHint(false);
-    localStorage.setItem('truco_gesture_hint_v2', 'true');
+    localStorage.setItem('truco_gesture_hint_v3', 'true');
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -119,23 +117,14 @@ export function TeamArea({
     if (Math.abs(diff) > 48) {
       if (diff > 0) triggerPoints(1, false);
       else triggerPoints(-1, false);
-    } else {
-      const now = Date.now();
-      if (now - lastTap.current < 280) {
-        triggerPoints(3, false);
-        lastTap.current = 0;
-      } else {
-        lastTap.current = now;
-      }
     }
   };
 
-
   const header = (
-    <div className="flex items-center justify-between gap-3 relative z-10">
+    <div className="flex items-center justify-between gap-2 relative z-10">
       <div className="flex items-center gap-2 min-w-0">
         <span style={{ color: accent }} className="opacity-85 shrink-0">
-          {isUs ? <ClubSuit size={18} /> : <DiamondSuit size={18} />}
+          {isUs ? <ClubSuit size={17} /> : <DiamondSuit size={17} />}
         </span>
 
         {editingName ? (
@@ -153,7 +142,7 @@ export function TeamArea({
                   setEditingName(false);
                 }
               }}
-              className="font-editorial font-bold text-xl sm:text-2xl tracking-tight bg-black/30 rounded-lg px-2 py-0.5 w-36 sm:w-44 focus:outline-none"
+              className="font-editorial font-bold text-xl sm:text-2xl tracking-tight bg-black/30 rounded-lg px-2 py-0.5 w-32 sm:w-44 focus:outline-none"
               style={{ color: theme.inkPrimary, border: `1px solid ${accent}` }}
             />
             <button
@@ -179,34 +168,75 @@ export function TeamArea({
               {data.name}
             </h2>
             <Pencil
-              size={12}
+              size={11}
               className="opacity-30 group-hover:opacity-80 transition-opacity shrink-0"
               style={{ color: theme.inkMuted }}
             />
           </button>
         )}
+
+        {/* Dealer Indicator (Quem dá as cartas) */}
+        {showDealer && isDealer && (
+          <motion.button
+            initial={{ scale: 0.85, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            onClick={onToggleDealer}
+            className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider shrink-0 active:scale-95 transition-transform"
+            style={{
+              backgroundColor: accentSoft,
+              color: accent,
+              border: `1px solid ${accent}45`,
+            }}
+            title="Quem dá as cartas (toque para trocar)"
+          >
+            🃏 Dá carta
+          </motion.button>
+        )}
       </div>
 
-      {/* Quedas (Wins) Badge */}
-      <div
-        className="flex items-center gap-1.5 px-3 py-1 rounded-full shrink-0"
-        style={{
-          backgroundColor: 'rgba(0,0,0,0.28)',
-          border: `1px solid ${theme.borderSubtle}`,
-        }}
-      >
-        <Crown size={13} style={{ color: accent }} />
-        <span className="text-[11px] font-semibold uppercase tracking-wider opacity-60 hidden sm:inline" style={{ color: theme.inkPrimary }}>
-          Quedas
-        </span>
-        <span className="font-score font-extrabold text-xl leading-none" style={{ color: theme.inkPrimary }}>
-          {data.wins}
-        </span>
+      {/* Right badges: Patômetro + Quedas */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        <AnimatePresence>
+          {data.ducks > 0 && (
+            <motion.div
+              initial={{ scale: 0.7, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.7, opacity: 0 }}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-full"
+              style={{
+                backgroundColor: `${theme.gold}18`,
+                border: `1px solid ${theme.gold}45`,
+              }}
+              title={`Patômetro: ${data.name} correu ${data.ducks} vez(es)`}
+            >
+              <span className="text-xs leading-none">🦆</span>
+              <span className="font-score font-bold text-base leading-none" style={{ color: theme.gold }}>
+                {data.ducks}
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <div
+          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full"
+          style={{
+            backgroundColor: 'rgba(0,0,0,0.28)',
+            border: `1px solid ${theme.borderSubtle}`,
+          }}
+        >
+          <Crown size={13} style={{ color: accent }} />
+          <span className="text-[11px] font-semibold uppercase tracking-wider opacity-60 hidden sm:inline" style={{ color: theme.inkPrimary }}>
+            Quedas
+          </span>
+          <span className="font-score font-extrabold text-xl leading-none" style={{ color: theme.inkPrimary }}>
+            {data.wins}
+          </span>
+        </div>
       </div>
     </div>
   );
 
-  // 12 Tactile Tentos (grouped in 4 clusters of 3 like classic baralho marks)
+  // 12 Tactile Tentos (grouped in 4 clusters of 3)
   const tentosBar = (
     <div className="flex items-center gap-2 mt-2.5 relative z-10" aria-label={`${data.points} de ${WIN_POINTS} pontos`}>
       {[0, 1, 2, 3].map((group) => (
@@ -237,27 +267,14 @@ export function TeamArea({
     </div>
   );
 
+  // Clean bottom controls:
+  // - Normal hand: ONE massive tactile +1 (or +2) button
+  // - Truco active: Main "+3 TRUCO" (who WON) + "🦆 CORREU" (tap on who RAN!)
   const controls = (
-    <div className="flex items-stretch gap-2 sm:gap-2.5 h-14 sm:h-16 relative z-10">
-      {/* -1 */}
-      <button
-        onClick={() => triggerPoints(-1, false)}
-        disabled={data.points === 0}
-        className="w-14 sm:w-18 rounded-2xl font-score font-bold text-2xl sm:text-3xl tracking-tight transition-all active:scale-95 disabled:opacity-35 btn-secondary-tactile"
-        style={{
-          backgroundColor: surfaceAlt,
-          color: theme.inkPrimary,
-          border: `1px solid ${theme.borderSubtle}`,
-        }}
-        aria-label={`Remover 1 ponto de ${data.name}`}
-      >
-        −1
-      </button>
-
-      {/* Main dynamic stake CTA */}
+    <div className="flex items-stretch gap-2.5 h-14 sm:h-16 relative z-10">
       <button
         onClick={() => triggerPoints(currentStake, true)}
-        className="flex-1 rounded-2xl flex items-center justify-center gap-2 transition-all active:scale-[0.97] btn-tactile relative overflow-hidden"
+        className="flex-1 rounded-2xl flex items-center justify-center gap-2.5 transition-all active:scale-[0.97] btn-tactile relative overflow-hidden"
         style={{
           backgroundColor: accent,
           color: accentText,
@@ -269,7 +286,7 @@ export function TeamArea({
         </span>
         {isStakeEscalated && (
           <span
-            className="text-[10px] sm:text-xs font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full"
+            className="text-[11px] sm:text-xs font-extrabold uppercase tracking-widest px-2.5 py-0.5 rounded-full"
             style={{ backgroundColor: 'rgba(0,0,0,0.18)' }}
           >
             {stakeLabel}
@@ -277,42 +294,30 @@ export function TeamArea({
         )}
       </button>
 
-      {/* Right button: "+3" normally, OR "CORREU (+prevStake)" when Truco is active! */}
-      {isStakeEscalated ? (
-        <motion.button
-          initial={{ scale: 0.9, opacity: 0.8 }}
-          animate={{ scale: 1, opacity: 1 }}
-          onClick={triggerFold}
-          className="w-24 sm:w-28 rounded-2xl flex flex-col items-center justify-center leading-none transition-all active:scale-95 btn-secondary-tactile px-1.5"
-          style={{
-            backgroundColor: `${theme.gold}24`,
-            color: theme.gold,
-            border: `1px solid ${theme.gold}70`,
-          }}
-          aria-label={`Adversário correu: adicionar ${previousStake} ponto(s) para ${data.name}`}
-          title="Adversário não aceitou (correu)"
-        >
-          <span className="text-[10px] font-extrabold uppercase tracking-wider opacity-90 mb-0.5">
-            🦆 Correu
-          </span>
-          <span className="font-score font-black text-xl sm:text-2xl leading-none">
-            +{previousStake}
-          </span>
-        </motion.button>
-      ) : (
-        <button
-          onClick={() => triggerPoints(3, false)}
-          className="w-16 sm:w-20 rounded-2xl font-score font-bold text-2xl sm:text-3xl tracking-tight transition-all active:scale-95 btn-secondary-tactile"
-          style={{
-            backgroundColor: surfaceAlt,
-            color: accent,
-            border: `1px solid ${accent}40`,
-          }}
-          aria-label={`Adicionar 3 pontos para ${data.name}`}
-        >
-          +3
-        </button>
-      )}
+      <AnimatePresence>
+        {isStakeEscalated && (
+          <motion.button
+            initial={{ width: 0, opacity: 0, scale: 0.9 }}
+            animate={{ width: 'auto', opacity: 1, scale: 1 }}
+            exit={{ width: 0, opacity: 0, scale: 0.9 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+            onClick={onThisTeamFolded}
+            className="px-4 sm:px-5 rounded-2xl flex items-center justify-center gap-1.5 transition-all active:scale-95 btn-secondary-tactile shrink-0 overflow-hidden whitespace-nowrap"
+            style={{
+              backgroundColor: `${theme.gold}22`,
+              color: theme.gold,
+              border: `1px solid ${theme.gold}75`,
+            }}
+            aria-label={`${data.name} correu do ${stakeLabel}`}
+            title={`Toque se ${data.name} correu (não aceitou)`}
+          >
+            <span className="text-lg leading-none">🦆</span>
+            <span className="font-editorial font-black text-xs sm:text-sm uppercase tracking-wider">
+              Correu
+            </span>
+          </motion.button>
+        )}
+      </AnimatePresence>
     </div>
   );
 
@@ -363,30 +368,67 @@ export function TeamArea({
       {header}
       {tentosBar}
 
-      {/* Score Zone — swipe & double-tap enabled */}
+      {/* Score Zone — swipe up/down enabled + discreet emergency minus */}
       <div
         className="flex-1 flex flex-col items-center justify-center relative touch-manipulation cursor-pointer select-none my-1"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
-        {/* Floating delta indicator (+1, +3, -1) */}
+        {/* Discreet emergency -1 button tucked cleanly to the left of score */}
+        {data.points > 0 && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              triggerPoints(-1, false);
+            }}
+            className="absolute left-1 sm:left-2 top-1/2 -translate-y-1/2 p-2.5 rounded-full opacity-35 hover:opacity-90 active:scale-90 transition-all z-10"
+            style={{
+              backgroundColor: 'rgba(0,0,0,0.22)',
+              color: theme.inkPrimary,
+              border: `1px solid ${theme.borderSubtle}`,
+            }}
+            title="Corrigir (−1 ponto)"
+            aria-label={`Remover 1 ponto de ${data.name}`}
+          >
+            <Minus size={16} />
+          </button>
+        )}
+
+        {/* Animated "🦆 PATO!" stamp when THIS team folds */}
+        <AnimatePresence>
+          {justFoldedTimestamp && (
+            <motion.div
+              key={justFoldedTimestamp}
+              initial={{ scale: 2.1, rotate: -14, opacity: 0 }}
+              animate={{ scale: 1, rotate: -8, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 22 }}
+              className="pointer-events-none absolute z-30 px-5 py-2 rounded-2xl shadow-2xl backdrop-blur-xs"
+              style={{
+                backgroundColor: 'rgba(12, 20, 17, 0.86)',
+                border: `2px solid ${theme.gold}`,
+              }}
+            >
+              <span className="font-editorial font-black text-2xl sm:text-3xl tracking-wider uppercase" style={{ color: theme.gold }}>
+                🦆 PATO!
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Floating delta indicator */}
         <AnimatePresence>
           {deltaFeedback && (
             <motion.span
               key={deltaFeedback.id}
               initial={{ opacity: 0, y: 12, scale: 0.85 }}
-              animate={{ opacity: 1, y: -38, scale: 1 }}
-              exit={{ opacity: 0, y: -56 }}
+              animate={{ opacity: 1, y: -42, scale: 1 }}
+              exit={{ opacity: 0, y: -58 }}
               transition={{ duration: 0.45, ease: 'easeOut' }}
-              className="pointer-events-none absolute font-score font-black text-2xl sm:text-3xl tracking-tight z-20 flex items-center gap-1.5"
+              className="pointer-events-none absolute font-score font-black text-2xl sm:text-3xl tracking-tight z-20"
               style={{ color: deltaFeedback.value > 0 ? accent : theme.inkMuted }}
             >
-              <span>{deltaFeedback.value > 0 ? `+${deltaFeedback.value}` : deltaFeedback.value}</span>
-              {deltaFeedback.note && (
-                <span className="text-sm font-editorial uppercase tracking-wider" style={{ color: theme.gold }}>
-                  {deltaFeedback.note}
-                </span>
-              )}
+              {deltaFeedback.value > 0 ? `+${deltaFeedback.value}` : deltaFeedback.value}
             </motion.span>
           )}
         </AnimatePresence>
@@ -401,7 +443,7 @@ export function TeamArea({
             transition={{ type: 'spring', stiffness: 420, damping: 26 }}
             className={`font-score font-black leading-[0.88] tracking-tight ${isMaoDe11 ? 'animate-breath' : ''}`}
             style={{
-              fontSize: 'clamp(4.75rem, 19vh, 11.5rem)',
+              fontSize: 'clamp(5rem, 20vh, 12rem)',
               color: theme.inkPrimary,
               textShadow: isDanger
                 ? `0 8px 32px ${accent}40, 0 2px 0 rgba(0,0,0,0.45)`
@@ -431,7 +473,7 @@ export function TeamArea({
           )}
         </AnimatePresence>
 
-        {/* One-time subtle gesture hint */}
+        {/* One-time subtle onboarding hint */}
         <AnimatePresence>
           {showGestureHint && !inverted && (
             <motion.div
@@ -441,15 +483,15 @@ export function TeamArea({
               onClick={dismissHint}
               className="absolute inset-x-4 inset-y-2 rounded-2xl flex flex-col items-center justify-center z-20 px-4 text-center backdrop-blur-md"
               style={{
-                backgroundColor: 'rgba(10, 16, 13, 0.82)',
+                backgroundColor: 'rgba(10, 16, 13, 0.86)',
                 border: `1px solid ${accent}45`,
               }}
             >
               <p className="font-editorial font-bold text-base mb-1" style={{ color: accent }}>
-                Gestos Rápidos na Mesa
+                Dica Rápida da Mesa
               </p>
               <p className="text-xs sm:text-sm leading-relaxed" style={{ color: theme.inkPrimary }}>
-                Deslize ↑ para <strong>+1</strong> · Deslize ↓ para <strong>−1</strong> · Toque 2× para <strong>+3</strong>
+                Peça <strong>TRUCO!</strong> no centro. Se alguém fugir, toque em <strong>🦆 Correu</strong> no lado de quem arregou!
               </p>
               <span className="text-[11px] mt-2.5 uppercase tracking-widest opacity-55" style={{ color: theme.inkMuted }}>
                 Toque para começar
