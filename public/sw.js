@@ -1,11 +1,15 @@
 const BASE = '/Marcador_Truco/';
-const CACHE_NAME = 'truco-cache-v8';
+const CACHE_NAME = 'truco-cache-v9';
 const PRECACHE_URLS = [
   BASE,
   BASE + 'index.html',
   BASE + 'icon.svg',
   BASE + 'manifest.json',
   BASE + 'winner-crest.png',
+  BASE + 'textures/felt-emerald.webp',
+  BASE + 'textures/felt-crimson.webp',
+  BASE + 'textures/wood-rail.webp',
+  BASE + 'textures/duck-stamp.png',
   BASE + 'sounds/truco.mp3',
   BASE + 'sounds/toma.mp3',
   BASE + 'sounds/quack.mp3',
