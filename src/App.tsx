@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { RotateCcw, Settings, History, Download, Undo2, Trash2 } from 'lucide-react';
+import { Download, Undo2, Trash2, Crown, History as HistoryIcon, ListOrdered, Check, Volume2, Vibrate, FlipVertical2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 import { TeamArea } from './components/TeamArea';
+import { CenterBar } from './components/CenterBar';
 import { Modal } from './components/Modal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { WinnerOverlay } from './components/WinnerOverlay';
@@ -11,17 +12,41 @@ import { useAudio } from './hooks/useAudio';
 import { useWakeLock } from './hooks/useWakeLock';
 import { usePWAInstall } from './hooks/usePWAInstall';
 
-import type { Team, GameState, MatchRecord } from './types';
-import { INITIAL_STATE, WIN_POINTS, WIN_DISPLAY_DURATION_MS } from './constants';
-
-const vibrate = (ms: number | number[]) => {
-  if (navigator.vibrate) navigator.vibrate(ms);
-};
+import type { Team, GameState, GameSettings, MatchRecord, PointEvent, ThemeId, TrucoVariant } from './types';
+import {
+  INITIAL_STATE,
+  DEFAULT_SETTINGS,
+  WIN_POINTS,
+  WIN_DISPLAY_DURATION_MS,
+  THEMES,
+  VARIANT_STAKES,
+} from './constants';
 
 export default function App() {
-  const { playSound } = useAudio();
   useWakeLock();
   const { canInstall, handleInstall } = usePWAInstall();
+
+  const [settings, setSettings] = useState<GameSettings>(() => {
+    try {
+      const saved = localStorage.getItem('truco_settings_v2');
+      return saved ? { ...DEFAULT_SETTINGS, ...JSON.parse(saved) } : DEFAULT_SETTINGS;
+    } catch {
+      return DEFAULT_SETTINGS;
+    }
+  });
+
+  const { playSound } = useAudio(settings.soundEnabled);
+  const theme = THEMES[settings.theme] || THEMES.clube;
+  const stakes = VARIANT_STAKES[settings.variant] || VARIANT_STAKES.paulista;
+
+  const vibrate = useCallback(
+    (ms: number | number[]) => {
+      if (settings.hapticsEnabled && navigator.vibrate) {
+        navigator.vibrate(ms);
+      }
+    },
+    [settings.hapticsEnabled],
+  );
 
   const [state, setState] = useState<GameState>(() => {
     try {
@@ -41,322 +66,785 @@ export default function App() {
     }
   });
 
+  const [pointLog, setPointLog] = useState<PointEvent[]>([]);
+  const [stakeIndex, setStakeIndex] = useState(0);
+  const [tableShakeKey, setTableShakeKey] = useState(0);
+
   const [showHistory, setShowHistory] = useState(false);
+  const [historyTab, setHistoryTab] = useState<'matches' | 'log'>('matches');
   const [showSettings, setShowSettings] = useState(false);
   const [winner, setWinner] = useState<Team | null>(null);
+  const winTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Undo system
-  const [undoState, setUndoState] = useState<GameState | null>(null);
+  const [undoSnapshot, setUndoSnapshot] = useState<{ state: GameState; stakeIndex: number } | null>(null);
   const [showUndo, setShowUndo] = useState(false);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Confirm dialog
   const [confirmDialog, setConfirmDialog] = useState<{
+    title?: string;
     message: string;
+    confirmLabel?: string;
     onConfirm: () => void;
   } | null>(null);
 
-  const showConfirm = useCallback((message: string, onConfirm: () => void) => {
-    setConfirmDialog({ message, onConfirm });
-  }, []);
-
-  // Persistence
+  // Persist state, settings, history
   useEffect(() => {
     localStorage.setItem('truco_state', JSON.stringify(state));
   }, [state]);
 
   useEffect(() => {
+    localStorage.setItem('truco_settings_v2', JSON.stringify(settings));
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', theme.bgBase);
+  }, [settings, theme.bgBase]);
+
+  useEffect(() => {
     localStorage.setItem('truco_history', JSON.stringify(history));
   }, [history]);
 
-  const triggerUndo = useCallback((previousState: GameState) => {
-    setUndoState(previousState);
+  // Derived states
+  const isMaoDe11Any = state.us.points === 11 || state.them.points === 11;
+  const isMaoDeFerro = state.us.points === 11 && state.them.points === 11;
+  const currentStep = stakes[Math.min(stakeIndex, stakes.length - 1)];
+
+  // Reset stake if Mão de 11 is entered
+  useEffect(() => {
+    if (isMaoDe11Any && stakeIndex > 0) {
+      setStakeIndex(0);
+    }
+  }, [isMaoDe11Any, stakeIndex]);
+
+  const showConfirm = useCallback(
+    (message: string, onConfirm: () => void, title?: string, confirmLabel?: string) => {
+      setConfirmDialog({ title, message, confirmLabel, onConfirm });
+    },
+    [],
+  );
+
+  const triggerUndo = useCallback((prevState: GameState, prevStake: number) => {
+    setUndoSnapshot({ state: prevState, stakeIndex: prevStake });
     setShowUndo(true);
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
     undoTimerRef.current = setTimeout(() => {
       setShowUndo(false);
-      setUndoState(null);
-    }, 3000);
+      setUndoSnapshot(null);
+    }, 3800);
   }, []);
 
   const handleUndo = useCallback(() => {
-    if (undoState) {
-      setState(undoState);
-      setShowUndo(false);
-      setUndoState(null);
-      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-      vibrate(30);
-    }
-  }, [undoState]);
-
-  const handleWin = useCallback((team: Team) => {
-    playSound('win');
-    vibrate([100, 50, 100, 50, 200]);
-    setWinner(team);
+    if (!undoSnapshot) return;
+    setState(undoSnapshot.state);
+    setStakeIndex(undoSnapshot.stakeIndex);
+    setPointLog((prev) => prev.slice(1));
     setShowUndo(false);
+    setUndoSnapshot(null);
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    playSound('undo');
+    vibrate(25);
+  }, [undoSnapshot, playSound, vibrate]);
 
-    setTimeout(() => {
-      setState(prev => {
-        const newState = {
-          us: { ...prev.us, points: 0 },
-          them: { ...prev.them, points: 0 },
-        };
-        newState[team].wins += 1;
-        return newState;
-      });
-      setWinner(null);
-    }, WIN_DISPLAY_DURATION_MS);
-  }, [playSound]);
+  const finalizeWin = useCallback((winningTeam: Team) => {
+    if (winTimerRef.current) {
+      clearTimeout(winTimerRef.current);
+      winTimerRef.current = null;
+    }
+    setState((prev) => ({
+      us: { ...prev.us, points: 0, wins: prev.us.wins + (winningTeam === 'us' ? 1 : 0) },
+      them: { ...prev.them, points: 0, wins: prev.them.wins + (winningTeam === 'them' ? 1 : 0) },
+    }));
+    setPointLog([]);
+    setStakeIndex(0);
+    setWinner(null);
+  }, []);
 
-  const addPoints = useCallback((team: Team, points: number) => {
-    if (winner) return;
+  const handleWin = useCallback(
+    (team: Team) => {
+      playSound('win');
+      vibrate([80, 45, 80, 45, 180]);
+      setWinner(team);
+      setShowUndo(false);
+      setStakeIndex(0);
 
-    setState(prev => {
-      const newPoints = Math.max(0, prev[team].points + points);
-      const newState = {
+      if (winTimerRef.current) clearTimeout(winTimerRef.current);
+      winTimerRef.current = setTimeout(() => {
+        finalizeWin(team);
+      }, WIN_DISPLAY_DURATION_MS);
+    },
+    [playSound, vibrate, finalizeWin],
+  );
+
+  const addPoints = useCallback(
+    (team: Team, delta: number, consumeStake = false) => {
+      if (winner) return;
+
+      const prevPoints = state[team].points;
+      const newPoints = Math.min(WIN_POINTS, Math.max(0, prevPoints + delta));
+      if (newPoints === prevPoints) return;
+
+      const actualDelta = newPoints - prevPoints;
+      triggerUndo(state, stakeIndex);
+
+      setState((prev) => ({
         ...prev,
         [team]: { ...prev[team], points: newPoints },
-      };
+      }));
 
-      if (points > 0) {
-        playSound('point');
-        vibrate(50);
-      } else {
-        vibrate(20);
+      setPointLog((prev) => [
+        {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          team,
+          teamName: state[team].name,
+          delta: actualDelta,
+          resultingScore: newPoints,
+          time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+        },
+        ...prev.slice(0, 39),
+      ]);
+
+      if (consumeStake && stakeIndex > 0) {
+        setStakeIndex(0);
       }
-
-      // Save for undo
-      triggerUndo(prev);
 
       if (newPoints >= WIN_POINTS) {
-        setTimeout(() => handleWin(team), 100);
+        setTimeout(() => handleWin(team), 90);
+      } else if (newPoints === 11 && prevPoints < 11) {
+        playSound('maoDe11');
+        vibrate([40, 35, 65]);
+      } else if (actualDelta > 0) {
+        playSound('point', newPoints);
+        vibrate(38);
+      } else {
+        playSound('minus');
+        vibrate(18);
       }
+    },
+    [winner, state, stakeIndex, triggerUndo, handleWin, playSound, vibrate],
+  );
 
-      return newState;
-    });
-  }, [winner, playSound, handleWin, triggerUndo]);
+  const handleEscalateStake = useCallback(() => {
+    if (winner || isMaoDe11Any) return;
+    if (stakeIndex < stakes.length - 1) {
+      const next = stakeIndex + 1;
+      setStakeIndex(next);
+      setTableShakeKey((k) => k + 1);
+      playSound('truco', next);
+      vibrate([55, 30, 75]);
+    }
+  }, [winner, isMaoDe11Any, stakeIndex, stakes.length, playSound, vibrate]);
+
+  const handleCancelStake = useCallback(() => {
+    setStakeIndex(0);
+    playSound('click');
+    vibrate(18);
+  }, [playSound, vibrate]);
+
+  const handleRename = useCallback((team: Team, newName: string) => {
+    setState((prev) => ({
+      ...prev,
+      [team]: { ...prev[team], name: newName },
+    }));
+  }, []);
 
   const resetMatch = useCallback(() => {
-    showConfirm('Zerar a queda atual?', () => {
-      setState(prev => ({
-        us: { ...prev.us, points: 0 },
-        them: { ...prev.them, points: 0 },
-      }));
-      setConfirmDialog(null);
-    });
-  }, [showConfirm]);
+    showConfirm(
+      'Os pontos da queda atual voltarão para zero. As quedas vencidas serão mantidas.',
+      () => {
+        setState((prev) => ({
+          us: { ...prev.us, points: 0 },
+          them: { ...prev.them, points: 0 },
+        }));
+        setPointLog([]);
+        setStakeIndex(0);
+        setConfirmDialog(null);
+        playSound('undo');
+      },
+      'Zerar queda atual?',
+      'Zerar',
+    );
+  }, [showConfirm, playSound]);
 
   const newGame = useCallback(() => {
-    showConfirm('Começar novo jogo? Isso salvará o atual no histórico.', () => {
-      if (state.us.wins > 0 || state.them.wins > 0) {
-        setHistory(prev => [{
-          id: Date.now().toString(),
-          date: new Date().toLocaleString('pt-BR'),
-          usName: state.us.name,
-          themName: state.them.name,
-          usWins: state.us.wins,
-          themWins: state.them.wins,
-        }, ...prev]);
-      }
-      setState(INITIAL_STATE);
-      setConfirmDialog(null);
-      setShowSettings(false);
-    });
-  }, [showConfirm, state]);
+    showConfirm(
+      'Isso encerrará a série atual e salvará o placar de quedas no histórico.',
+      () => {
+        if (state.us.wins > 0 || state.them.wins > 0) {
+          setHistory((prev) => [
+            {
+              id: Date.now().toString(),
+              date: new Date().toLocaleString('pt-BR', {
+                day: '2-digit',
+                month: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+              usName: state.us.name,
+              themName: state.them.name,
+              usWins: state.us.wins,
+              themWins: state.them.wins,
+              variant: settings.variant,
+            },
+            ...prev,
+          ]);
+        }
+        setState({
+          us: { name: state.us.name, points: 0, wins: 0 },
+          them: { name: state.them.name, points: 0, wins: 0 },
+        });
+        setPointLog([]);
+        setStakeIndex(0);
+        setConfirmDialog(null);
+        setShowSettings(false);
+        playSound('undo');
+      },
+      'Encerrar jogo atual?',
+      'Encerrar',
+    );
+  }, [showConfirm, state, settings.variant, playSound]);
 
   const clearHistory = useCallback(() => {
-    showConfirm('Limpar todo o histórico de partidas?', () => {
-      setHistory([]);
-      setConfirmDialog(null);
-    });
+    showConfirm(
+      'Todas as partidas salvas no histórico serão removidas permanentemente.',
+      () => {
+        setHistory([]);
+        setConfirmDialog(null);
+      },
+      'Limpar histórico?',
+      'Limpar',
+    );
   }, [showConfirm]);
 
+  const updateSetting = <K extends keyof GameSettings>(key: K, value: GameSettings[K]) => {
+    setSettings((prev) => ({ ...prev, [key]: value }));
+    if (key === 'variant') setStakeIndex(0);
+    playSound('click');
+  };
+
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.4 }}
-      className="flex flex-col landscape:flex-row h-[100dvh] w-screen overflow-hidden bg-[#0b0b0b] text-white select-none"
-      style={{ fontFamily: "'Inter', system-ui, -apple-system, sans-serif" }}
+    <motion.main
+      key={tableShakeKey > 0 ? undefined : 'root'}
+      animate={
+        tableShakeKey > 0
+          ? { x: [0, -4, 4, -2, 2, 0] }
+          : { x: 0 }
+      }
+      transition={{ duration: 0.28 }}
+      className="flex flex-col landscape:flex-row h-[100dvh] w-screen overflow-hidden select-none"
+      style={{ backgroundColor: theme.bgBase, color: theme.inkPrimary }}
     >
+      {/* Top / Left: ELES */}
       <TeamArea
         team="them"
         data={state.them}
-        onAdd={(p) => addPoints('them', p)}
+        theme={theme}
+        currentStake={currentStep.points}
+        stakeLabel={currentStep.label}
+        isStakeEscalated={stakeIndex > 0}
+        isMaoDeFerro={isMaoDeFerro}
+        onAdd={(p, consume) => addPoints('them', p, consume)}
+        onRename={(name) => handleRename('them', name)}
         isWinner={winner === 'them'}
         inverted={true}
+        flipped={settings.flipOpponent}
       />
 
-      {/* Gradient separator + center controls */}
-      <div className="relative z-10 flex items-center justify-center landscape:flex-col">
-        {/* Gradient line */}
-        <div className="absolute inset-0 landscape:inset-auto landscape:w-px landscape:h-full">
-          <div className="w-full h-px landscape:w-px landscape:h-full bg-gradient-to-r landscape:bg-gradient-to-b from-transparent via-[#333] to-transparent" />
-        </div>
+      {/* Signature Center Rail with TRUCO! Escalation */}
+      <CenterBar
+        theme={theme}
+        currentStep={currentStep}
+        stakeIndex={stakeIndex}
+        maxStakeIndex={stakes.length - 1}
+        isMaoDe11Any={isMaoDe11Any}
+        isMaoDeFerro={isMaoDeFerro}
+        soundEnabled={settings.soundEnabled}
+        flipOpponent={settings.flipOpponent}
+        onEscalateStake={handleEscalateStake}
+        onCancelStake={handleCancelStake}
+        onToggleSound={() => updateSetting('soundEnabled', !settings.soundEnabled)}
+        onToggleFlip={() => updateSetting('flipOpponent', !settings.flipOpponent)}
+        onResetMatch={resetMatch}
+        onOpenHistory={() => {
+          playSound('click');
+          setShowHistory(true);
+        }}
+        onOpenSettings={() => {
+          playSound('click');
+          setShowSettings(true);
+        }}
+      />
 
-        <motion.div
-          initial={{ scale: 0, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ delay: 0.3, type: 'spring', stiffness: 300, damping: 20 }}
-          className="relative flex landscape:flex-col gap-3 bg-[#0b0b0b]/90 backdrop-blur-sm p-2 rounded-full border border-[#333] shadow-2xl"
-        >
-          <button
-            onClick={resetMatch}
-            className="p-3 rounded-full bg-[#151515] text-gray-400 hover:text-white active:scale-90 transition-all border border-transparent hover:border-[#333]"
-          >
-            <RotateCcw size={18} />
-          </button>
-          <button
-            onClick={() => setShowHistory(true)}
-            className="p-3 rounded-full bg-[#151515] text-gray-400 hover:text-white active:scale-90 transition-all border border-transparent hover:border-[#333]"
-          >
-            <History size={18} />
-          </button>
-          <button
-            onClick={() => setShowSettings(true)}
-            className="p-3 rounded-full bg-[#151515] text-gray-400 hover:text-white active:scale-90 transition-all border border-transparent hover:border-[#333]"
-          >
-            <Settings size={18} />
-          </button>
-        </motion.div>
-      </div>
-
+      {/* Bottom / Right: NÓS */}
       <TeamArea
         team="us"
         data={state.us}
-        onAdd={(p) => addPoints('us', p)}
+        theme={theme}
+        currentStake={currentStep.points}
+        stakeLabel={currentStep.label}
+        isStakeEscalated={stakeIndex > 0}
+        isMaoDeFerro={isMaoDeFerro}
+        onAdd={(p, consume) => addPoints('us', p, consume)}
+        onRename={(name) => handleRename('us', name)}
         isWinner={winner === 'us'}
       />
 
-      {/* Undo Toast */}
+      {/* Floating Undo Toast */}
       <AnimatePresence>
         {showUndo && (
           <motion.button
-            initial={{ y: 60, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 60, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+            initial={{ y: 50, opacity: 0, scale: 0.92 }}
+            animate={{ y: 0, opacity: 1, scale: 1 }}
+            exit={{ y: 40, opacity: 0, scale: 0.92 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
             onClick={handleUndo}
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 bg-[#1a1a1a] border border-[#444] px-5 py-3 rounded-full shadow-2xl active:scale-95 transition-transform"
-            style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+            className="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-5 py-2.5 rounded-full shadow-2xl active:scale-95 transition-transform backdrop-blur-md"
+            style={{
+              backgroundColor: `${theme.dockBg}EB`,
+              border: `1px solid ${theme.gold}55`,
+              color: theme.inkPrimary,
+            }}
           >
-            <Undo2 size={16} className="text-[#00ff9c]" />
-            <span className="text-white text-sm font-semibold">Desfazer</span>
+            <Undo2 size={15} style={{ color: theme.gold }} />
+            <span className="text-xs font-bold uppercase tracking-wider">Desfazer lance</span>
           </motion.button>
         )}
       </AnimatePresence>
 
-      {/* Modals */}
+      {/* Modals & Overlays */}
       <AnimatePresence>
         {showHistory && (
-          <Modal onClose={() => setShowHistory(false)} title="Histórico">
-            <div className="space-y-3">
-              {history.length === 0 ? (
-                <div className="text-center py-12">
-                  <History size={40} className="mx-auto text-gray-700 mb-4" />
-                  <p className="text-gray-500 text-lg">Nenhuma partida registrada.</p>
-                </div>
-              ) : (
-                <>
-                  {history.map((h, i) => {
-                    const usWon = h.usWins > h.themWins;
-                    const themWon = h.themWins > h.usWins;
-                    return (
-                      <motion.div
-                        key={h.id}
-                        initial={{ x: -20, opacity: 0 }}
-                        animate={{ x: 0, opacity: 1 }}
-                        transition={{ delay: i * 0.05 }}
-                        className="bg-[#151515] p-4 rounded-2xl border border-[#222]"
-                      >
-                        <div className="text-gray-500 text-xs mb-2 text-center">{h.date}</div>
-                        <div className="flex justify-between items-center">
-                          <div className="flex-1 text-center">
-                            <div className={`font-bold text-sm ${usWon ? 'text-[#00ff9c]' : 'text-gray-400'}`}>
-                              {h.usName} {usWon && '👑'}
-                            </div>
-                            <div className={`text-2xl font-black ${usWon ? '' : 'text-gray-500'}`}>{h.usWins}</div>
+          <Modal
+            onClose={() => setShowHistory(false)}
+            title="Histórico"
+            subtitle="Quedas registradas e lances da rodada atual"
+            theme={theme}
+          >
+            {/* Tabs */}
+            <div
+              className="flex p-1 rounded-2xl mb-5"
+              style={{
+                backgroundColor: 'rgba(255,255,255,0.05)',
+                border: `1px solid ${theme.borderSubtle}`,
+              }}
+            >
+              <button
+                onClick={() => setHistoryTab('matches')}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all"
+                style={{
+                  backgroundColor: historyTab === 'matches' ? theme.gold : 'transparent',
+                  color: historyTab === 'matches' ? '#14110A' : theme.inkMuted,
+                }}
+              >
+                <HistoryIcon size={14} />
+                Partidas ({history.length})
+              </button>
+              <button
+                onClick={() => setHistoryTab('log')}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all"
+                style={{
+                  backgroundColor: historyTab === 'log' ? theme.gold : 'transparent',
+                  color: historyTab === 'log' ? '#14110A' : theme.inkMuted,
+                }}
+              >
+                <ListOrdered size={14} />
+                Lances ({pointLog.length})
+              </button>
+            </div>
+
+            {historyTab === 'matches' ? (
+              <div className="space-y-3">
+                {history.length === 0 ? (
+                  <div className="text-center py-14">
+                    <Crown size={36} className="mx-auto mb-3 opacity-30" style={{ color: theme.gold }} />
+                    <p className="font-editorial text-lg mb-1" style={{ color: theme.inkPrimary }}>
+                      Nenhuma partida salva ainda
+                    </p>
+                    <p className="text-xs" style={{ color: theme.inkMuted }}>
+                      Ao encerrar um jogo nas configurações, o placar de quedas aparece aqui.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    {history.map((h, i) => {
+                      const usWon = h.usWins > h.themWins;
+                      const themWon = h.themWins > h.usWins;
+                      return (
+                        <motion.div
+                          key={h.id}
+                          initial={{ y: 10, opacity: 0 }}
+                          animate={{ y: 0, opacity: 1 }}
+                          transition={{ delay: i * 0.04 }}
+                          className="p-4 rounded-2xl"
+                          style={{
+                            backgroundColor: 'rgba(255,255,255,0.04)',
+                            border: `1px solid ${theme.borderSubtle}`,
+                          }}
+                        >
+                          <div className="flex items-center justify-between text-[11px] mb-3" style={{ color: theme.inkMuted }}>
+                            <span>{h.date}</span>
+                            {h.variant && (
+                              <span className="uppercase tracking-wider font-semibold">
+                                Truco {h.variant === 'paulista' ? 'Paulista' : 'Mineiro'}
+                              </span>
+                            )}
                           </div>
-                          <div className="text-gray-600 text-sm px-4 font-bold">×</div>
-                          <div className="flex-1 text-center">
-                            <div className={`font-bold text-sm ${themWon ? 'text-[#ff3b3b]' : 'text-gray-400'}`}>
-                              {h.themName} {themWon && '👑'}
+                          <div className="flex justify-between items-center">
+                            <div className="flex-1 text-center">
+                              <div
+                                className="font-editorial font-bold text-sm flex items-center justify-center gap-1"
+                                style={{ color: usWon ? theme.usAccent : theme.inkMuted }}
+                              >
+                                {usWon && <Crown size={13} />}
+                                {h.usName}
+                              </div>
+                              <div className="font-score font-black text-3xl mt-0.5" style={{ color: usWon ? theme.inkPrimary : theme.inkMuted }}>
+                                {h.usWins}
+                              </div>
                             </div>
-                            <div className={`text-2xl font-black ${themWon ? '' : 'text-gray-500'}`}>{h.themWins}</div>
+                            <div className="font-editorial text-sm px-3 opacity-40">×</div>
+                            <div className="flex-1 text-center">
+                              <div
+                                className="font-editorial font-bold text-sm flex items-center justify-center gap-1"
+                                style={{ color: themWon ? theme.themAccent : theme.inkMuted }}
+                              >
+                                {themWon && <Crown size={13} />}
+                                {h.themName}
+                              </div>
+                              <div className="font-score font-black text-3xl mt-0.5" style={{ color: themWon ? theme.inkPrimary : theme.inkMuted }}>
+                                {h.themWins}
+                              </div>
+                            </div>
+                          </div>
+                        </motion.div>
+                      );
+                    })}
+
+                    <button
+                      onClick={clearHistory}
+                      className="w-full mt-4 py-3.5 rounded-2xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                      style={{
+                        backgroundColor: 'rgba(217, 93, 93, 0.12)',
+                        color: theme.themAccent,
+                        border: `1px solid ${theme.themAccent}35`,
+                      }}
+                    >
+                      <Trash2 size={14} />
+                      Limpar Histórico
+                    </button>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {pointLog.length === 0 ? (
+                  <div className="text-center py-14">
+                    <ListOrdered size={34} className="mx-auto mb-3 opacity-30" style={{ color: theme.gold }} />
+                    <p className="font-editorial text-lg mb-1" style={{ color: theme.inkPrimary }}>
+                      Nenhum lance na queda atual
+                    </p>
+                    <p className="text-xs" style={{ color: theme.inkMuted }}>
+                      Cada ponto marcado fica registrado aqui para tirar qualquer dúvida na mesa.
+                    </p>
+                  </div>
+                ) : (
+                  pointLog.map((ev) => {
+                    const isUsEv = ev.team === 'us';
+                    const accent = isUsEv ? theme.usAccent : theme.themAccent;
+                    return (
+                      <div
+                        key={ev.id}
+                        className="flex items-center justify-between px-4 py-3 rounded-2xl"
+                        style={{
+                          backgroundColor: 'rgba(255,255,255,0.035)',
+                          border: `1px solid ${theme.borderSubtle}`,
+                        }}
+                      >
+                        <div className="flex items-center gap-3">
+                          <span
+                            className="font-score font-black text-xl w-9 text-center py-0.5 rounded-lg"
+                            style={{
+                              backgroundColor: `${accent}20`,
+                              color: accent,
+                            }}
+                          >
+                            {ev.delta > 0 ? `+${ev.delta}` : ev.delta}
+                          </span>
+                          <div>
+                            <p className="font-bold text-sm" style={{ color: theme.inkPrimary }}>
+                              {ev.teamName}
+                            </p>
+                            <p className="text-[11px]" style={{ color: theme.inkMuted }}>
+                              Foi para {ev.resultingScore} pts
+                            </p>
                           </div>
                         </div>
-                      </motion.div>
+                        <span className="text-xs font-mono opacity-55" style={{ color: theme.inkMuted }}>
+                          {ev.time}
+                        </span>
+                      </div>
                     );
-                  })}
-                  <button
-                    onClick={clearHistory}
-                    className="w-full mt-4 py-3 rounded-2xl bg-[#1a1a1a] text-[#ff3b3b] font-semibold text-sm flex items-center justify-center gap-2 active:scale-95 transition-transform border border-[#222]"
-                  >
-                    <Trash2 size={14} />
-                    Limpar Histórico
-                  </button>
-                </>
-              )}
-            </div>
+                  })
+                )}
+              </div>
+            )}
           </Modal>
         )}
 
         {showSettings && (
-          <Modal onClose={() => setShowSettings(false)} title="Configurações">
-            <div className="space-y-5">
+          <Modal
+            onClose={() => setShowSettings(false)}
+            title="Mesa & Regras"
+            subtitle="Personalize a modalidade, o visual da mesa e as duplas"
+            theme={theme}
+          >
+            <div className="space-y-6">
+              {/* Variant selector */}
               <div>
-                <label className="block text-sm text-gray-400 mb-2 font-medium">Nome do seu time</label>
-                <input
-                  type="text"
-                  value={state.us.name}
-                  onChange={e => setState(s => ({ ...s, us: { ...s.us, name: e.target.value } }))}
-                  className="w-full bg-[#151515] border border-[#333] rounded-2xl p-4 text-white font-bold focus:outline-none focus:border-[#00ff9c] transition-colors"
-                  enterKeyHint="done"
-                />
-              </div>
-              <div>
-                <label className="block text-sm text-gray-400 mb-2 font-medium">Nome do time adversário</label>
-                <input
-                  type="text"
-                  value={state.them.name}
-                  onChange={e => setState(s => ({ ...s, them: { ...s.them, name: e.target.value } }))}
-                  className="w-full bg-[#151515] border border-[#333] rounded-2xl p-4 text-white font-bold focus:outline-none focus:border-[#ff3b3b] transition-colors"
-                  enterKeyHint="done"
-                />
+                <label className="block text-xs font-bold uppercase tracking-widest mb-2.5" style={{ color: theme.inkMuted }}>
+                  Modalidade de Truco
+                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {(['paulista', 'mineiro'] as TrucoVariant[]).map((v) => {
+                    const active = settings.variant === v;
+                    return (
+                      <button
+                        key={v}
+                        onClick={() => updateSetting('variant', v)}
+                        className="p-3.5 rounded-2xl text-left transition-all active:scale-[0.98]"
+                        style={{
+                          backgroundColor: active ? `${theme.gold}1A` : 'rgba(255,255,255,0.035)',
+                          border: `1px solid ${active ? theme.gold : theme.borderSubtle}`,
+                        }}
+                      >
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="font-editorial font-bold text-base" style={{ color: theme.inkPrimary }}>
+                            {v === 'paulista' ? 'Paulista' : 'Mineiro'}
+                          </span>
+                          {active && <Check size={15} style={{ color: theme.gold }} />}
+                        </div>
+                        <span className="text-[11px] font-medium" style={{ color: theme.inkMuted }}>
+                          {v === 'paulista' ? '1 · 3 · 6 · 9 · 12 pts' : '2 · 4 · 6 · 10 · 12 pts'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              <button
-                onClick={newGame}
-                className="w-full bg-[#151515] text-white font-bold py-4 rounded-2xl border border-[#333] hover:bg-[#222] active:scale-95 transition-all"
+              {/* Theme selector */}
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-widest mb-2.5" style={{ color: theme.inkMuted }}>
+                  Estilo da Mesa
+                </label>
+                <div className="space-y-2">
+                  {(Object.keys(THEMES) as ThemeId[]).map((tid) => {
+                    const t = THEMES[tid];
+                    const active = settings.theme === tid;
+                    return (
+                      <button
+                        key={tid}
+                        onClick={() => updateSetting('theme', tid)}
+                        className="w-full p-3.5 rounded-2xl flex items-center justify-between transition-all active:scale-[0.99]"
+                        style={{
+                          backgroundColor: active ? `${theme.gold}16` : 'rgba(255,255,255,0.035)',
+                          border: `1px solid ${active ? theme.gold : theme.borderSubtle}`,
+                        }}
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="flex -space-x-1.5">
+                            <span
+                              className="w-6 h-6 rounded-full border border-white/20"
+                              style={{ backgroundColor: t.usSurface }}
+                            />
+                            <span
+                              className="w-6 h-6 rounded-full border border-white/20"
+                              style={{ backgroundColor: t.themSurface }}
+                            />
+                            <span
+                              className="w-6 h-6 rounded-full border border-white/20"
+                              style={{ backgroundColor: t.usAccent }}
+                            />
+                          </div>
+                          <div className="text-left">
+                            <p className="font-editorial font-bold text-sm" style={{ color: theme.inkPrimary }}>
+                              {t.name}
+                            </p>
+                            <p className="text-[11px]" style={{ color: theme.inkMuted }}>
+                              {t.subtitle}
+                            </p>
+                          </div>
+                        </div>
+                        {active && <Check size={16} style={{ color: theme.gold }} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Team names */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: theme.usAccent }}>
+                    Sua Dupla
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={18}
+                    value={state.us.name}
+                    onChange={(e) => handleRename('us', e.target.value)}
+                    className="w-full rounded-2xl px-3.5 py-3 font-editorial font-bold text-base focus:outline-none transition-colors"
+                    style={{
+                      backgroundColor: 'rgba(255,255,255,0.05)',
+                      border: `1px solid ${theme.borderSubtle}`,
+                      color: theme.inkPrimary,
+                    }}
+                    enterKeyHint="done"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: theme.themAccent }}>
+                    Adversários
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={18}
+                    value={state.them.name}
+                    onChange={(e) => handleRename('them', e.target.value)}
+                    className="w-full rounded-2xl px-3.5 py-3 font-editorial font-bold text-base focus:outline-none transition-colors"
+                    style={{
+                      backgroundColor: 'rgba(255,255,255,0.05)',
+                      border: `1px solid ${theme.borderSubtle}`,
+                      color: theme.inkPrimary,
+                    }}
+                    enterKeyHint="done"
+                  />
+                </div>
+              </div>
+
+              {/* Toggles */}
+              <div
+                className="rounded-2xl divide-y"
+                style={{
+                  backgroundColor: 'rgba(255,255,255,0.035)',
+                  border: `1px solid ${theme.borderSubtle}`,
+                  borderColor: theme.borderSubtle,
+                }}
               >
-                Encerrar Jogo Atual
-              </button>
-
-              {canInstall && (
                 <button
-                  onClick={handleInstall}
-                  className="w-full bg-[#00ff9c] text-black font-bold py-4 rounded-2xl flex items-center justify-center gap-2 active:scale-95 transition-all shadow-[0_0_20px_rgba(0,255,156,0.15)]"
+                  onClick={() => updateSetting('soundEnabled', !settings.soundEnabled)}
+                  className="w-full flex items-center justify-between px-4 py-3.5"
                 >
-                  <Download size={20} />
-                  Instalar App
+                  <span className="flex items-center gap-3 text-sm font-semibold" style={{ color: theme.inkPrimary }}>
+                    <Volume2 size={16} style={{ color: theme.gold }} />
+                    Sons acústicos da mesa
+                  </span>
+                  <span
+                    className="w-11 h-6 rounded-full p-0.5 transition-colors flex items-center"
+                    style={{
+                      backgroundColor: settings.soundEnabled ? theme.gold : 'rgba(255,255,255,0.14)',
+                      justifyContent: settings.soundEnabled ? 'flex-end' : 'flex-start',
+                    }}
+                  >
+                    <span className="w-5 h-5 rounded-full bg-white shadow" />
+                  </span>
                 </button>
-              )}
+
+                <button
+                  onClick={() => updateSetting('hapticsEnabled', !settings.hapticsEnabled)}
+                  className="w-full flex items-center justify-between px-4 py-3.5"
+                  style={{ borderColor: theme.borderSubtle }}
+                >
+                  <span className="flex items-center gap-3 text-sm font-semibold" style={{ color: theme.inkPrimary }}>
+                    <Vibrate size={16} style={{ color: theme.gold }} />
+                    Vibração tátil
+                  </span>
+                  <span
+                    className="w-11 h-6 rounded-full p-0.5 transition-colors flex items-center"
+                    style={{
+                      backgroundColor: settings.hapticsEnabled ? theme.gold : 'rgba(255,255,255,0.14)',
+                      justifyContent: settings.hapticsEnabled ? 'flex-end' : 'flex-start',
+                    }}
+                  >
+                    <span className="w-5 h-5 rounded-full bg-white shadow" />
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => updateSetting('flipOpponent', !settings.flipOpponent)}
+                  className="w-full flex items-center justify-between px-4 py-3.5"
+                  style={{ borderColor: theme.borderSubtle }}
+                >
+                  <span className="flex items-center gap-3 text-sm font-semibold" style={{ color: theme.inkPrimary }}>
+                    <FlipVertical2 size={16} style={{ color: theme.gold }} />
+                    Modo Mesa (virar topo 180°)
+                  </span>
+                  <span
+                    className="w-11 h-6 rounded-full p-0.5 transition-colors flex items-center"
+                    style={{
+                      backgroundColor: settings.flipOpponent ? theme.gold : 'rgba(255,255,255,0.14)',
+                      justifyContent: settings.flipOpponent ? 'flex-end' : 'flex-start',
+                    }}
+                  >
+                    <span className="w-5 h-5 rounded-full bg-white shadow" />
+                  </span>
+                </button>
+              </div>
+
+              {/* Actions */}
+              <div className="space-y-2.5 pt-1">
+                <button
+                  onClick={newGame}
+                  className="w-full font-bold text-sm py-3.5 rounded-2xl active:scale-[0.98] transition-all"
+                  style={{
+                    backgroundColor: 'rgba(255,255,255,0.06)',
+                    color: theme.inkPrimary,
+                    border: `1px solid ${theme.borderSubtle}`,
+                  }}
+                >
+                  Encerrar Jogo e Salvar no Histórico
+                </button>
+
+                {canInstall && (
+                  <button
+                    onClick={handleInstall}
+                    className="w-full font-bold text-sm py-3.5 rounded-2xl flex items-center justify-center gap-2 active:scale-[0.98] transition-all btn-tactile"
+                    style={{
+                      backgroundColor: theme.gold,
+                      color: '#14110A',
+                    }}
+                  >
+                    <Download size={18} />
+                    Instalar Aplicativo (PWA)
+                  </button>
+                )}
+              </div>
             </div>
           </Modal>
         )}
 
         {confirmDialog && (
           <ConfirmDialog
+            title={confirmDialog.title}
             message={confirmDialog.message}
+            confirmLabel={confirmDialog.confirmLabel}
+            theme={theme}
             onConfirm={confirmDialog.onConfirm}
             onCancel={() => setConfirmDialog(null)}
           />
         )}
 
         {winner && (
-          <WinnerOverlay winnerName={state[winner].name} />
+          <WinnerOverlay
+            winnerName={state[winner].name}
+            usName={state.us.name}
+            themName={state.them.name}
+            usWins={state.us.wins + (winner === 'us' ? 1 : 0)}
+            themWins={state.them.wins + (winner === 'them' ? 1 : 0)}
+            theme={theme}
+            onDismiss={() => finalizeWin(winner)}
+          />
         )}
       </AnimatePresence>
-    </motion.div>
+    </motion.main>
   );
 }

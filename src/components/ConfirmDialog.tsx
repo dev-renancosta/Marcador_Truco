@@ -1,41 +1,70 @@
 import { motion } from 'motion/react';
+import type { ThemePalette } from '../types';
 
 interface ConfirmDialogProps {
+  title?: string;
   message: string;
+  confirmLabel?: string;
+  theme: ThemePalette;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-export function ConfirmDialog({ message, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({
+  title = 'Confirmar ação',
+  message,
+  confirmLabel = 'Confirmar',
+  theme,
+  onConfirm,
+  onCancel,
+}: ConfirmDialogProps) {
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm px-5"
       onClick={onCancel}
     >
       <motion.div
-        initial={{ scale: 0.85, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.85, opacity: 0 }}
-        transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-        className="bg-[#1a1a1a] rounded-3xl p-6 mx-6 w-full max-w-sm border border-[#333] shadow-2xl"
+        initial={{ scale: 0.9, opacity: 0, y: 10 }}
+        animate={{ scale: 1, opacity: 1, y: 0 }}
+        exit={{ scale: 0.9, opacity: 0, y: 10 }}
+        transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+        className="rounded-3xl p-6 w-full max-w-sm shadow-2xl"
+        style={{
+          backgroundColor: theme.dockBg,
+          border: `1px solid ${theme.borderSubtle}`,
+        }}
         onClick={(e) => e.stopPropagation()}
       >
-        <p className="text-white text-lg font-semibold text-center mb-6">{message}</p>
+        <h3 className="font-editorial font-bold text-xl text-center mb-2" style={{ color: theme.inkPrimary }}>
+          {title}
+        </h3>
+        <p className="text-sm text-center mb-6 leading-relaxed" style={{ color: theme.inkMuted }}>
+          {message}
+        </p>
         <div className="flex gap-3">
           <button
             onClick={onCancel}
-            className="flex-1 py-3.5 rounded-2xl bg-[#252525] text-gray-300 font-bold text-lg active:scale-95 transition-transform border border-[#333]"
+            className="flex-1 py-3 rounded-2xl font-bold text-sm active:scale-95 transition-transform"
+            style={{
+              backgroundColor: 'rgba(255,255,255,0.06)',
+              color: theme.inkPrimary,
+              border: `1px solid ${theme.borderSubtle}`,
+            }}
           >
             Cancelar
           </button>
           <button
             onClick={onConfirm}
-            className="flex-1 py-3.5 rounded-2xl bg-[#ff3b3b] text-white font-bold text-lg active:scale-95 transition-transform"
+            className="flex-1 py-3 rounded-2xl font-bold text-sm active:scale-95 transition-transform btn-tactile"
+            style={{
+              backgroundColor: theme.themAccent,
+              color: theme.themAccentText,
+            }}
           >
-            Confirmar
+            {confirmLabel}
           </button>
         </div>
       </motion.div>

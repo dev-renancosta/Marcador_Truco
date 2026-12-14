@@ -1,13 +1,13 @@
 {
   "name": "Marcador de Truco",
   "short_name": "Truco",
-  "description": "Marcador de Truco profissional e rápido",
+  "description": "Marcador de Truco Paulista e Mineiro com aposta da mão, Mão de 11, sons acústicos e histórico.",
   "start_url": "/Marcador_Truco/",
   "scope": "/Marcador_Truco/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0b0b0b",
-  "theme_color": "#0b0b0b",
+  "background_color": "#0C1411",
+  "theme_color": "#0C1411",
   "categories": ["games", "utilities"],
   "icons": [
     {

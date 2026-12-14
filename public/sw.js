@@ -1,10 +1,11 @@
 const BASE = '/Marcador_Truco/';
-const CACHE_NAME = 'truco-cache-v4';
+const CACHE_NAME = 'truco-cache-v5';
 const PRECACHE_URLS = [
   BASE,
   BASE + 'index.html',
   BASE + 'icon.svg',
   BASE + 'manifest.json',
+  BASE + 'winner-crest.png',
 ];
 
 // Pre-cache on install
