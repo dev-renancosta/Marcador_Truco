@@ -1,6 +1,19 @@
 import { useRef, useEffect, useCallback } from 'react';
+import type { AudioClipId, SoundMode } from '../types';
 
-export type SoundType = 'point' | 'minus' | 'truco' | 'maoDe11' | 'win' | 'undo' | 'click';
+export type SoundType = 'point' | 'minus' | 'truco' | 'correu' | 'maoDe11' | 'win' | 'undo' | 'click';
+
+const CLIP_FILES: Record<AudioClipId, string> = {
+  truco: 'sounds/truco.mp3',
+  'zap-matou': 'sounds/zap-matou.mp3',
+  amaral: 'sounds/amaral.mp3',
+  'pato-quack': 'sounds/pato-quack.mp3',
+  'cuak-pato': 'sounds/cuak-pato.mp3',
+  'pato-risada': 'sounds/pato-risada.mp3',
+  'toma-marreco': 'sounds/toma-marreco.mp3',
+};
+
+const DUCK_CLIPS: AudioClipId[] = ['pato-quack', 'cuak-pato', 'pato-risada'];
 
 function createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer {
   const sampleRate = ctx.sampleRate;
@@ -13,13 +26,18 @@ function createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer 
   return buffer;
 }
 
-export function useAudio(enabled: boolean = true) {
+export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido') {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const noiseBufRef = useRef<AudioBuffer | null>(null);
+  const clipPoolRef = useRef<Partial<Record<AudioClipId, HTMLAudioElement>>>({});
+  const activeClipRef = useRef<HTMLAudioElement | null>(null);
+  const duckCounterRef = useRef(0);
 
   const getCtx = useCallback(() => {
     if (!audioCtxRef.current) {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AC =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       audioCtxRef.current = new AC();
     }
     if (audioCtxRef.current.state === 'suspended') {
@@ -31,11 +49,25 @@ export function useAudio(enabled: boolean = true) {
     return audioCtxRef.current;
   }, []);
 
+  // Preload MP3 clips lazily
+  const getClipAudio = useCallback((id: AudioClipId): HTMLAudioElement => {
+    let audio = clipPoolRef.current[id];
+    if (!audio) {
+      audio = new Audio(`${import.meta.env.BASE_URL}${CLIP_FILES[id]}`);
+      audio.preload = 'auto';
+      clipPoolRef.current[id] = audio;
+    }
+    return audio;
+  }, []);
+
   // Unlock AudioContext on first touch/click (iOS Safari requirement)
   useEffect(() => {
     const initAudio = () => {
       try {
         getCtx();
+        // Warm up primary clips
+        getClipAudio('truco');
+        getClipAudio('pato-quack');
       } catch {
         // ignore
       }
@@ -48,7 +80,69 @@ export function useAudio(enabled: boolean = true) {
       document.removeEventListener('touchstart', initAudio);
       document.removeEventListener('click', initAudio);
     };
-  }, [getCtx]);
+  }, [getCtx, getClipAudio]);
+
+  const stopClip = useCallback(() => {
+    if (activeClipRef.current) {
+      try {
+        activeClipRef.current.pause();
+        activeClipRef.current.currentTime = 0;
+      } catch {
+        // ignore
+      }
+      activeClipRef.current = null;
+    }
+  }, []);
+
+  const playClip = useCallback(
+    (id: AudioClipId, volume = 0.92) => {
+      if (!enabled) return;
+      try {
+        stopClip();
+        const audio = getClipAudio(id);
+        audio.volume = volume;
+        audio.currentTime = 0;
+        activeClipRef.current = audio;
+        audio.play().catch(() => {});
+      } catch {
+        // ignore
+      }
+    },
+    [enabled, getClipAudio, stopClip],
+  );
+
+  const playTableSlam = useCallback(
+    (ctx: AudioContext, now: number, lvl: number) => {
+      const sub = ctx.createOscillator();
+      const subGain = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(135, now);
+      sub.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+      subGain.gain.setValueAtTime(0.5, now);
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      sub.connect(subGain);
+      subGain.connect(ctx.destination);
+      sub.start(now);
+      sub.stop(now + 0.24);
+
+      if (noiseBufRef.current) {
+        const slap = ctx.createBufferSource();
+        slap.buffer = noiseBufRef.current;
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(950 + lvl * 250, now);
+        const sGain = ctx.createGain();
+        sGain.gain.setValueAtTime(0.38, now);
+        sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        slap.connect(lp);
+        lp.connect(sGain);
+        sGain.connect(ctx.destination);
+        slap.start(now);
+        slap.stop(now + 0.09);
+      }
+    },
+    [],
+  );
 
   const playSound = useCallback(
     (type: SoundType, intensity: number = 1) => {
@@ -59,7 +153,6 @@ export function useAudio(enabled: boolean = true) {
         const now = ctx.currentTime;
 
         if (type === 'point') {
-          // 1. Crisp card/chip transient snap (filtered noise)
           if (noiseBufRef.current) {
             const noise = ctx.createBufferSource();
             noise.buffer = noiseBufRef.current;
@@ -79,7 +172,6 @@ export function useAudio(enabled: boolean = true) {
             noise.stop(now + 0.05);
           }
 
-          // 2. Warm wooden chip resonant knock
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           osc.type = 'triangle';
@@ -115,41 +207,19 @@ export function useAudio(enabled: boolean = true) {
         }
 
         if (type === 'truco') {
-          // Dramatic wooden table slam + rising tension interval
           const lvl = Math.max(1, Math.min(4, intensity));
+          playTableSlam(ctx, now, lvl);
 
-          // Low wooden table thump
-          const sub = ctx.createOscillator();
-          const subGain = ctx.createGain();
-          sub.type = 'sine';
-          sub.frequency.setValueAtTime(135, now);
-          sub.frequency.exponentialRampToValueAtTime(42, now + 0.16);
-          subGain.gain.setValueAtTime(0.55, now);
-          subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-          sub.connect(subGain);
-          subGain.connect(ctx.destination);
-          sub.start(now);
-          sub.stop(now + 0.24);
-
-          // Percussive wood slap
-          if (noiseBufRef.current) {
-            const slap = ctx.createBufferSource();
-            slap.buffer = noiseBufRef.current;
-            const lp = ctx.createBiquadFilter();
-            lp.type = 'lowpass';
-            lp.frequency.setValueAtTime(950 + lvl * 250, now);
-            const sGain = ctx.createGain();
-            sGain.gain.setValueAtTime(0.45, now);
-            sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-            slap.connect(lp);
-            lp.connect(sGain);
-            sGain.connect(ctx.destination);
-            slap.start(now);
-            slap.stop(now + 0.09);
+          if (mode === 'divertido') {
+            if (lvl === 1) playClip('truco', 0.95);
+            else if (lvl === 2) playClip('amaral', 0.92);
+            else if (lvl === 3) playClip('zap-matou', 0.92);
+            else playClip('truco', 1.0);
+            return;
           }
 
-          // Rising brass-like tension dyad (escalates with 3 -> 6 -> 9 -> 12)
-          const roots = [293.66, 329.63, 392.0, 440.0]; // D4, E4, G4, A4
+          // Classic acoustic tension chord
+          const roots = [293.66, 329.63, 392.0, 440.0];
           const root = roots[lvl - 1];
           [root, root * 1.498].forEach((freq, idx) => {
             const o = ctx.createOscillator();
@@ -174,8 +244,30 @@ export function useAudio(enabled: boolean = true) {
           return;
         }
 
+        if (type === 'correu') {
+          if (mode === 'divertido') {
+            const clip = DUCK_CLIPS[duckCounterRef.current % DUCK_CLIPS.length];
+            duckCounterRef.current += 1;
+            playClip(clip, 0.95);
+            return;
+          }
+
+          // Classic descending slide when opponent folds
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(480, now);
+          osc.frequency.exponentialRampToValueAtTime(210, now + 0.22);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.25);
+          return;
+        }
+
         if (type === 'maoDe11') {
-          // Subtle warm brass/bell fifth
           [523.25, 783.99].forEach((freq, i) => {
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
@@ -192,7 +284,10 @@ export function useAudio(enabled: boolean = true) {
         }
 
         if (type === 'win') {
-          // Warm celebratory acoustic arpeggio (D major 9)
+          if (mode === 'divertido') {
+            playClip('toma-marreco', 0.95);
+          }
+
           const notes = [293.66, 369.99, 440.0, 587.33, 659.25];
           notes.forEach((freq, i) => {
             const start = now + i * 0.075;
@@ -208,7 +303,7 @@ export function useAudio(enabled: boolean = true) {
             filter.frequency.exponentialRampToValueAtTime(900, start + 0.65);
 
             gain.gain.setValueAtTime(0.001, start);
-            gain.gain.linearRampToValueAtTime(0.2, start + 0.015);
+            gain.gain.linearRampToValueAtTime(mode === 'divertido' ? 0.1 : 0.2, start + 0.015);
             gain.gain.exponentialRampToValueAtTime(0.001, start + 0.72);
 
             osc.connect(filter);
@@ -257,8 +352,8 @@ export function useAudio(enabled: boolean = true) {
         // Audio may be blocked before interaction
       }
     },
-    [enabled, getCtx],
+    [enabled, mode, getCtx, playClip, playTableSlam],
   );
 
-  return { playSound };
+  return { playSound, playClip, stopClip };
 }

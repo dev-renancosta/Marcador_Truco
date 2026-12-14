@@ -1,4 +1,4 @@
-import { RotateCcw, History, SlidersHorizontal, Volume2, VolumeX, FlipVertical2, X } from 'lucide-react';
+import { RotateCcw, History, SlidersHorizontal, Volume2, VolumeX, FlipVertical2, X, Megaphone } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import type { StakeStep, ThemePalette } from '../types';
 
@@ -11,9 +11,11 @@ interface CenterBarProps {
   isMaoDeFerro: boolean;
   soundEnabled: boolean;
   flipOpponent: boolean;
+  soundboardOpen: boolean;
   onEscalateStake: () => void;
   onCancelStake: () => void;
   onToggleSound: () => void;
+  onToggleSoundboard: () => void;
   onToggleFlip: () => void;
   onResetMatch: () => void;
   onOpenHistory: () => void;
@@ -29,9 +31,11 @@ export function CenterBar({
   isMaoDeFerro,
   soundEnabled,
   flipOpponent,
+  soundboardOpen,
   onEscalateStake,
   onCancelStake,
   onToggleSound,
+  onToggleSoundboard,
   onToggleFlip,
   onResetMatch,
   onOpenHistory,
@@ -41,11 +45,11 @@ export function CenterBar({
   const canEscalate = !isMaoDe11Any && stakeIndex < maxStakeIndex;
 
   const iconBtnClass =
-    'p-2.5 rounded-full transition-all active:scale-90 flex items-center justify-center';
+    'p-2 rounded-full transition-all active:scale-90 flex items-center justify-center';
 
   return (
     <div
-      className="relative z-20 flex landscape:flex-col items-center justify-between px-3 py-1.5 landscape:px-1.5 landscape:py-3 shrink-0"
+      className="relative z-20 flex landscape:flex-col items-center justify-between px-2.5 sm:px-3 py-1.5 landscape:px-1.5 landscape:py-3 shrink-0"
       style={{
         backgroundColor: theme.dockBg,
         borderTop: `1px solid ${theme.borderSubtle}`,
@@ -53,7 +57,7 @@ export function CenterBar({
       }}
     >
       {/* Left / Top utility cluster */}
-      <div className="flex landscape:flex-col items-center gap-1">
+      <div className="flex landscape:flex-col items-center gap-0.5 sm:gap-1">
         <button
           onClick={onToggleSound}
           className={iconBtnClass}
@@ -62,6 +66,19 @@ export function CenterBar({
           aria-label={soundEnabled ? 'Silenciar sons' : 'Ativar sons'}
         >
           {soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} className="opacity-55" />}
+        </button>
+
+        <button
+          onClick={onToggleSoundboard}
+          className={iconBtnClass}
+          style={{
+            color: soundboardOpen ? theme.gold : theme.inkMuted,
+            backgroundColor: soundboardOpen ? `${theme.gold}20` : 'transparent',
+          }}
+          title="Áudios e zoação da mesa"
+          aria-label="Abrir áudios de zoação"
+        >
+          <Megaphone size={17} />
         </button>
 
         <button
@@ -97,7 +114,7 @@ export function CenterBar({
               whileTap={canEscalate ? { scale: 0.93 } : undefined}
               onClick={canEscalate ? onEscalateStake : undefined}
               disabled={!canEscalate}
-              className="relative px-4 sm:px-5 py-1.5 sm:py-2 rounded-full flex items-center gap-2 transition-all btn-tactile disabled:opacity-90"
+              className="relative px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full flex items-center gap-2 transition-all btn-tactile disabled:opacity-90"
               style={{
                 backgroundColor: isEscalated ? theme.gold : 'rgba(255,255,255,0.06)',
                 color: isEscalated ? '#14110A' : theme.gold,
@@ -111,7 +128,7 @@ export function CenterBar({
                   animate={{ y: 0, opacity: 1 }}
                   exit={{ y: -6, opacity: 0 }}
                   transition={{ duration: 0.16 }}
-                  className="font-editorial font-black text-sm sm:text-base tracking-wider uppercase leading-none"
+                  className="font-editorial font-black text-xs sm:text-base tracking-wider uppercase leading-none whitespace-nowrap"
                 >
                   {isEscalated
                     ? canEscalate
@@ -147,7 +164,7 @@ export function CenterBar({
       </div>
 
       {/* Right / Bottom utility cluster */}
-      <div className="flex landscape:flex-col items-center gap-1">
+      <div className="flex landscape:flex-col items-center gap-0.5 sm:gap-1">
         <button
           onClick={onResetMatch}
           className={iconBtnClass}

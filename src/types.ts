@@ -4,6 +4,17 @@ export type TrucoVariant = 'paulista' | 'mineiro';
 
 export type ThemeId = 'clube' | 'boteco' | 'ardosia';
 
+export type SoundMode = 'divertido' | 'classico';
+
+export type AudioClipId =
+  | 'truco'
+  | 'zap-matou'
+  | 'amaral'
+  | 'pato-quack'
+  | 'cuak-pato'
+  | 'pato-risada'
+  | 'toma-marreco';
+
 export interface TeamState {
   name: string;
   points: number;
@@ -19,6 +30,7 @@ export interface GameSettings {
   variant: TrucoVariant;
   theme: ThemeId;
   soundEnabled: boolean;
+  soundMode: SoundMode;
   hapticsEnabled: boolean;
   flipOpponent: boolean;
 }
@@ -29,6 +41,7 @@ export interface PointEvent {
   teamName: string;
   delta: number;
   resultingScore: number;
+  note?: string;
   time: string;
 }
 
@@ -46,6 +59,12 @@ export interface StakeStep {
   points: number;
   label: string;
   callLabel: string;
+}
+
+export interface SoundboardItem {
+  id: AudioClipId;
+  label: string;
+  tag: string;
 }
 
 export interface ThemePalette {

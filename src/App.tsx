@@ -1,9 +1,21 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Download, Undo2, Trash2, Crown, History as HistoryIcon, ListOrdered, Check, Volume2, Vibrate, FlipVertical2 } from 'lucide-react';
+import {
+  Download,
+  Undo2,
+  Trash2,
+  Crown,
+  History as HistoryIcon,
+  ListOrdered,
+  Check,
+  Volume2,
+  Vibrate,
+  FlipVertical2,
+} from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 import { TeamArea } from './components/TeamArea';
 import { CenterBar } from './components/CenterBar';
+import { SoundboardPopover } from './components/SoundboardPopover';
 import { Modal } from './components/Modal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { WinnerOverlay } from './components/WinnerOverlay';
@@ -12,7 +24,7 @@ import { useAudio } from './hooks/useAudio';
 import { useWakeLock } from './hooks/useWakeLock';
 import { usePWAInstall } from './hooks/usePWAInstall';
 
-import type { Team, GameState, GameSettings, MatchRecord, PointEvent, ThemeId, TrucoVariant } from './types';
+import type { Team, GameState, GameSettings, MatchRecord, PointEvent, ThemeId, TrucoVariant, SoundMode } from './types';
 import {
   INITIAL_STATE,
   DEFAULT_SETTINGS,
@@ -35,7 +47,7 @@ export default function App() {
     }
   });
 
-  const { playSound } = useAudio(settings.soundEnabled);
+  const { playSound, playClip, stopClip } = useAudio(settings.soundEnabled, settings.soundMode);
   const theme = THEMES[settings.theme] || THEMES.clube;
   const stakes = VARIANT_STAKES[settings.variant] || VARIANT_STAKES.paulista;
 
@@ -70,11 +82,16 @@ export default function App() {
   const [stakeIndex, setStakeIndex] = useState(0);
   const [tableShakeKey, setTableShakeKey] = useState(0);
 
+  const [showSoundboard, setShowSoundboard] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [historyTab, setHistoryTab] = useState<'matches' | 'log'>('matches');
   const [showSettings, setShowSettings] = useState(false);
   const [winner, setWinner] = useState<Team | null>(null);
   const winTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Fun fold banner ("🦆 Correu! +1 para NÓS")
+  const [foldBanner, setFoldBanner] = useState<string | null>(null);
+  const foldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Undo system
   const [undoSnapshot, setUndoSnapshot] = useState<{ state: GameState; stakeIndex: number } | null>(null);
@@ -108,6 +125,7 @@ export default function App() {
   const isMaoDe11Any = state.us.points === 11 || state.them.points === 11;
   const isMaoDeFerro = state.us.points === 11 && state.them.points === 11;
   const currentStep = stakes[Math.min(stakeIndex, stakes.length - 1)];
+  const previousStake = stakeIndex > 0 ? stakes[stakeIndex - 1].points : stakes[0].points;
 
   // Reset stake if Mão de 11 is entered
   useEffect(() => {
@@ -176,7 +194,7 @@ export default function App() {
   );
 
   const addPoints = useCallback(
-    (team: Team, delta: number, consumeStake = false) => {
+    (team: Team, delta: number, consumeStake = false, options?: { isFold?: boolean; note?: string }) => {
       if (winner) return;
 
       const prevPoints = state[team].points;
@@ -198,6 +216,7 @@ export default function App() {
           teamName: state[team].name,
           delta: actualDelta,
           resultingScore: newPoints,
+          note: options?.note,
           time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
         },
         ...prev.slice(0, 39),
@@ -209,6 +228,9 @@ export default function App() {
 
       if (newPoints >= WIN_POINTS) {
         setTimeout(() => handleWin(team), 90);
+      } else if (options?.isFold) {
+        playSound('correu');
+        vibrate([35, 25, 35]);
       } else if (newPoints === 11 && prevPoints < 11) {
         playSound('maoDe11');
         vibrate([40, 35, 65]);
@@ -221,6 +243,24 @@ export default function App() {
       }
     },
     [winner, state, stakeIndex, triggerUndo, handleWin, playSound, vibrate],
+  );
+
+  const handleOpponentFold = useCallback(
+    (winningTeam: Team) => {
+      if (winner || stakeIndex === 0) return;
+      const pts = previousStake;
+      const label = currentStep.label;
+      addPoints(winningTeam, pts, true, {
+        isFold: true,
+        note: `Correu do ${label}`,
+      });
+
+      const loserName = winningTeam === 'us' ? state.them.name : state.us.name;
+      setFoldBanner(`🦆 ${loserName} correu! +${pts} para ${state[winningTeam].name}`);
+      if (foldTimerRef.current) clearTimeout(foldTimerRef.current);
+      foldTimerRef.current = setTimeout(() => setFoldBanner(null), 2200);
+    },
+    [winner, stakeIndex, previousStake, currentStep.label, addPoints, state],
   );
 
   const handleEscalateStake = useCallback(() => {
@@ -236,9 +276,10 @@ export default function App() {
 
   const handleCancelStake = useCallback(() => {
     setStakeIndex(0);
+    stopClip();
     playSound('click');
     vibrate(18);
-  }, [playSound, vibrate]);
+  }, [playSound, stopClip, vibrate]);
 
   const handleRename = useCallback((team: Team, newName: string) => {
     setState((prev) => ({
@@ -258,12 +299,13 @@ export default function App() {
         setPointLog([]);
         setStakeIndex(0);
         setConfirmDialog(null);
+        stopClip();
         playSound('undo');
       },
       'Zerar queda atual?',
       'Zerar',
     );
-  }, [showConfirm, playSound]);
+  }, [showConfirm, stopClip, playSound]);
 
   const newGame = useCallback(() => {
     showConfirm(
@@ -296,12 +338,13 @@ export default function App() {
         setStakeIndex(0);
         setConfirmDialog(null);
         setShowSettings(false);
+        stopClip();
         playSound('undo');
       },
       'Encerrar jogo atual?',
       'Encerrar',
     );
-  }, [showConfirm, state, settings.variant, playSound]);
+  }, [showConfirm, state, settings.variant, stopClip, playSound]);
 
   const clearHistory = useCallback(() => {
     showConfirm(
@@ -318,17 +361,14 @@ export default function App() {
   const updateSetting = <K extends keyof GameSettings>(key: K, value: GameSettings[K]) => {
     setSettings((prev) => ({ ...prev, [key]: value }));
     if (key === 'variant') setStakeIndex(0);
+    if (key === 'soundEnabled' && value === false) stopClip();
     playSound('click');
   };
 
   return (
     <motion.main
       key={tableShakeKey > 0 ? undefined : 'root'}
-      animate={
-        tableShakeKey > 0
-          ? { x: [0, -4, 4, -2, 2, 0] }
-          : { x: 0 }
-      }
+      animate={tableShakeKey > 0 ? { x: [0, -4, 4, -2, 2, 0] } : { x: 0 }}
       transition={{ duration: 0.28 }}
       className="flex flex-col landscape:flex-row h-[100dvh] w-screen overflow-hidden select-none"
       style={{ backgroundColor: theme.bgBase, color: theme.inkPrimary }}
@@ -339,17 +379,19 @@ export default function App() {
         data={state.them}
         theme={theme}
         currentStake={currentStep.points}
+        previousStake={previousStake}
         stakeLabel={currentStep.label}
         isStakeEscalated={stakeIndex > 0}
         isMaoDeFerro={isMaoDeFerro}
         onAdd={(p, consume) => addPoints('them', p, consume)}
+        onOpponentFold={() => handleOpponentFold('them')}
         onRename={(name) => handleRename('them', name)}
         isWinner={winner === 'them'}
         inverted={true}
         flipped={settings.flipOpponent}
       />
 
-      {/* Signature Center Rail with TRUCO! Escalation */}
+      {/* Signature Center Rail with TRUCO! Escalation & Soundboard */}
       <CenterBar
         theme={theme}
         currentStep={currentStep}
@@ -359,9 +401,14 @@ export default function App() {
         isMaoDeFerro={isMaoDeFerro}
         soundEnabled={settings.soundEnabled}
         flipOpponent={settings.flipOpponent}
+        soundboardOpen={showSoundboard}
         onEscalateStake={handleEscalateStake}
         onCancelStake={handleCancelStake}
         onToggleSound={() => updateSetting('soundEnabled', !settings.soundEnabled)}
+        onToggleSoundboard={() => {
+          playSound('click');
+          setShowSoundboard((v) => !v);
+        }}
         onToggleFlip={() => updateSetting('flipOpponent', !settings.flipOpponent)}
         onResetMatch={resetMatch}
         onOpenHistory={() => {
@@ -380,13 +427,35 @@ export default function App() {
         data={state.us}
         theme={theme}
         currentStake={currentStep.points}
+        previousStake={previousStake}
         stakeLabel={currentStep.label}
         isStakeEscalated={stakeIndex > 0}
         isMaoDeFerro={isMaoDeFerro}
         onAdd={(p, consume) => addPoints('us', p, consume)}
+        onOpponentFold={() => handleOpponentFold('us')}
         onRename={(name) => handleRename('us', name)}
         isWinner={winner === 'us'}
       />
+
+      {/* Floating Duck/Correu Toast */}
+      <AnimatePresence>
+        {foldBanner && (
+          <motion.div
+            initial={{ y: -24, opacity: 0, scale: 0.92 }}
+            animate={{ y: 0, opacity: 1, scale: 1 }}
+            exit={{ y: -20, opacity: 0, scale: 0.92 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+            className="fixed top-6 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-full shadow-2xl backdrop-blur-md text-xs sm:text-sm font-bold whitespace-nowrap pointer-events-none"
+            style={{
+              backgroundColor: `${theme.dockBg}F2`,
+              border: `1px solid ${theme.gold}70`,
+              color: theme.gold,
+            }}
+          >
+            {foldBanner}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Floating Undo Toast */}
       <AnimatePresence>
@@ -410,8 +479,23 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Modals & Overlays */}
+      {/* Soundboard Popover + Modals & Overlays */}
       <AnimatePresence>
+        {showSoundboard && (
+          <SoundboardPopover
+            theme={theme}
+            onPlayClip={(id) => {
+              if (!settings.soundEnabled) {
+                setSettings((prev) => ({ ...prev, soundEnabled: true }));
+              }
+              playClip(id, 0.95);
+              vibrate(30);
+            }}
+            onStopClip={stopClip}
+            onClose={() => setShowSoundboard(false)}
+          />
+        )}
+
         {showHistory && (
           <Modal
             onClose={() => setShowHistory(false)}
@@ -572,6 +656,11 @@ export default function App() {
                           <div>
                             <p className="font-bold text-sm" style={{ color: theme.inkPrimary }}>
                               {ev.teamName}
+                              {ev.note && (
+                                <span className="ml-2 text-[11px] font-semibold" style={{ color: theme.gold }}>
+                                  · {ev.note}
+                                </span>
+                              )}
                             </p>
                             <p className="text-[11px]" style={{ color: theme.inkMuted }}>
                               Foi para {ev.resultingScore} pts
@@ -594,7 +683,7 @@ export default function App() {
           <Modal
             onClose={() => setShowSettings(false)}
             title="Mesa & Regras"
-            subtitle="Personalize a modalidade, o visual da mesa e as duplas"
+            subtitle="Personalize a modalidade, os áudios, o visual e as duplas"
             theme={theme}
           >
             <div className="space-y-6">
@@ -624,6 +713,42 @@ export default function App() {
                         </div>
                         <span className="text-[11px] font-medium" style={{ color: theme.inkMuted }}>
                           {v === 'paulista' ? '1 · 3 · 6 · 9 · 12 pts' : '2 · 4 · 6 · 10 · 12 pts'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Sound Style Selector */}
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-widest mb-2.5" style={{ color: theme.inkMuted }}>
+                  Estilo de Áudio
+                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {([
+                    { id: 'divertido', title: 'Zoação & Vozes', desc: 'Trucooo, Pato, Zap, Amaral' },
+                    { id: 'classico', title: 'Clássico Acústico', desc: 'Apenas mesa e cartas' },
+                  ] as { id: SoundMode; title: string; desc: string }[]).map((m) => {
+                    const active = settings.soundMode === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        onClick={() => updateSetting('soundMode', m.id)}
+                        className="p-3.5 rounded-2xl text-left transition-all active:scale-[0.98]"
+                        style={{
+                          backgroundColor: active ? `${theme.gold}1A` : 'rgba(255,255,255,0.035)',
+                          border: `1px solid ${active ? theme.gold : theme.borderSubtle}`,
+                        }}
+                      >
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="font-editorial font-bold text-sm" style={{ color: theme.inkPrimary }}>
+                            {m.title}
+                          </span>
+                          {active && <Check size={15} style={{ color: theme.gold }} />}
+                        </div>
+                        <span className="text-[11px] font-medium" style={{ color: theme.inkMuted }}>
+                          {m.desc}
                         </span>
                       </button>
                     );
@@ -736,7 +861,7 @@ export default function App() {
                 >
                   <span className="flex items-center gap-3 text-sm font-semibold" style={{ color: theme.inkPrimary }}>
                     <Volume2 size={16} style={{ color: theme.gold }} />
-                    Sons acústicos da mesa
+                    Sons ativados
                   </span>
                   <span
                     className="w-11 h-6 rounded-full p-0.5 transition-colors flex items-center"

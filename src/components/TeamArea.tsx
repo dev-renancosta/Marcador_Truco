@@ -10,10 +10,12 @@ interface TeamAreaProps {
   data: TeamState;
   theme: ThemePalette;
   currentStake: number;
+  previousStake: number;
   stakeLabel: string;
   isStakeEscalated: boolean;
   isMaoDeFerro: boolean;
   onAdd: (points: number, consumeStake?: boolean) => void;
+  onOpponentFold: () => void;
   onRename: (newName: string) => void;
   isWinner: boolean;
   inverted?: boolean;
@@ -25,10 +27,12 @@ export function TeamArea({
   data,
   theme,
   currentStake,
+  previousStake,
   stakeLabel,
   isStakeEscalated,
   isMaoDeFerro,
   onAdd,
+  onOpponentFold,
   onRename,
   isWinner,
   inverted = false,
@@ -68,14 +72,21 @@ export function TeamArea({
   };
 
   // Floating delta feedback
-  const [deltaFeedback, setDeltaFeedback] = useState<{ id: number; value: number } | null>(null);
+  const [deltaFeedback, setDeltaFeedback] = useState<{ id: number; value: number; note?: string } | null>(null);
   const deltaTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const triggerPoints = (points: number, consumeStake = false) => {
-    setDeltaFeedback({ id: Date.now(), value: points });
+  const triggerPoints = (points: number, consumeStake = false, note?: string) => {
+    setDeltaFeedback({ id: Date.now(), value: points, note });
     if (deltaTimer.current) clearTimeout(deltaTimer.current);
-    deltaTimer.current = setTimeout(() => setDeltaFeedback(null), 700);
+    deltaTimer.current = setTimeout(() => setDeltaFeedback(null), 850);
     onAdd(points, consumeStake);
+  };
+
+  const triggerFold = () => {
+    setDeltaFeedback({ id: Date.now(), value: previousStake, note: 'CORREU!' });
+    if (deltaTimer.current) clearTimeout(deltaTimer.current);
+    deltaTimer.current = setTimeout(() => setDeltaFeedback(null), 950);
+    onOpponentFold();
   };
 
   // Touch gestures on the score zone
@@ -119,8 +130,6 @@ export function TeamArea({
     }
   };
 
-  // Secondary quick-add button: +3 normally, or +1 if stake is already escalated
-  const quickAltPoints = isStakeEscalated ? 1 : 3;
 
   const header = (
     <div className="flex items-center justify-between gap-3 relative z-10">
@@ -229,12 +238,12 @@ export function TeamArea({
   );
 
   const controls = (
-    <div className="flex items-stretch gap-2.5 h-14 sm:h-16 relative z-10">
+    <div className="flex items-stretch gap-2 sm:gap-2.5 h-14 sm:h-16 relative z-10">
       {/* -1 */}
       <button
         onClick={() => triggerPoints(-1, false)}
         disabled={data.points === 0}
-        className="w-16 sm:w-20 rounded-2xl font-score font-bold text-2xl sm:text-3xl tracking-tight transition-all active:scale-95 disabled:opacity-35 btn-secondary-tactile"
+        className="w-14 sm:w-18 rounded-2xl font-score font-bold text-2xl sm:text-3xl tracking-tight transition-all active:scale-95 disabled:opacity-35 btn-secondary-tactile"
         style={{
           backgroundColor: surfaceAlt,
           color: theme.inkPrimary,
@@ -260,7 +269,7 @@ export function TeamArea({
         </span>
         {isStakeEscalated && (
           <span
-            className="text-[11px] sm:text-xs font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full"
+            className="text-[10px] sm:text-xs font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full"
             style={{ backgroundColor: 'rgba(0,0,0,0.18)' }}
           >
             {stakeLabel}
@@ -268,19 +277,42 @@ export function TeamArea({
         )}
       </button>
 
-      {/* Quick +3 (or +1 when escalated) */}
-      <button
-        onClick={() => triggerPoints(quickAltPoints, false)}
-        className="w-16 sm:w-20 rounded-2xl font-score font-bold text-2xl sm:text-3xl tracking-tight transition-all active:scale-95 btn-secondary-tactile"
-        style={{
-          backgroundColor: surfaceAlt,
-          color: accent,
-          border: `1px solid ${accent}40`,
-        }}
-        aria-label={`Adicionar ${quickAltPoints} pontos para ${data.name}`}
-      >
-        +{quickAltPoints}
-      </button>
+      {/* Right button: "+3" normally, OR "CORREU (+prevStake)" when Truco is active! */}
+      {isStakeEscalated ? (
+        <motion.button
+          initial={{ scale: 0.9, opacity: 0.8 }}
+          animate={{ scale: 1, opacity: 1 }}
+          onClick={triggerFold}
+          className="w-24 sm:w-28 rounded-2xl flex flex-col items-center justify-center leading-none transition-all active:scale-95 btn-secondary-tactile px-1.5"
+          style={{
+            backgroundColor: `${theme.gold}24`,
+            color: theme.gold,
+            border: `1px solid ${theme.gold}70`,
+          }}
+          aria-label={`Adversário correu: adicionar ${previousStake} ponto(s) para ${data.name}`}
+          title="Adversário não aceitou (correu)"
+        >
+          <span className="text-[10px] font-extrabold uppercase tracking-wider opacity-90 mb-0.5">
+            🦆 Correu
+          </span>
+          <span className="font-score font-black text-xl sm:text-2xl leading-none">
+            +{previousStake}
+          </span>
+        </motion.button>
+      ) : (
+        <button
+          onClick={() => triggerPoints(3, false)}
+          className="w-16 sm:w-20 rounded-2xl font-score font-bold text-2xl sm:text-3xl tracking-tight transition-all active:scale-95 btn-secondary-tactile"
+          style={{
+            backgroundColor: surfaceAlt,
+            color: accent,
+            border: `1px solid ${accent}40`,
+          }}
+          aria-label={`Adicionar 3 pontos para ${data.name}`}
+        >
+          +3
+        </button>
+      )}
     </div>
   );
 
@@ -346,10 +378,15 @@ export function TeamArea({
               animate={{ opacity: 1, y: -38, scale: 1 }}
               exit={{ opacity: 0, y: -56 }}
               transition={{ duration: 0.45, ease: 'easeOut' }}
-              className="pointer-events-none absolute font-score font-black text-2xl sm:text-3xl tracking-tight z-20"
+              className="pointer-events-none absolute font-score font-black text-2xl sm:text-3xl tracking-tight z-20 flex items-center gap-1.5"
               style={{ color: deltaFeedback.value > 0 ? accent : theme.inkMuted }}
             >
-              {deltaFeedback.value > 0 ? `+${deltaFeedback.value}` : deltaFeedback.value}
+              <span>{deltaFeedback.value > 0 ? `+${deltaFeedback.value}` : deltaFeedback.value}</span>
+              {deltaFeedback.note && (
+                <span className="text-sm font-editorial uppercase tracking-wider" style={{ color: theme.gold }}>
+                  {deltaFeedback.note}
+                </span>
+              )}
             </motion.span>
           )}
         </AnimatePresence>

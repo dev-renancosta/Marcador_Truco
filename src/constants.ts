@@ -1,4 +1,4 @@
-import type { GameSettings, GameState, StakeStep, ThemeId, ThemePalette, TrucoVariant } from './types';
+import type { GameSettings, GameState, SoundboardItem, StakeStep, ThemeId, ThemePalette, TrucoVariant } from './types';
 
 export const INITIAL_STATE: GameState = {
   us: { name: 'NÓS', points: 0, wins: 0 },
@@ -9,13 +9,23 @@ export const DEFAULT_SETTINGS: GameSettings = {
   variant: 'paulista',
   theme: 'clube',
   soundEnabled: true,
+  soundMode: 'divertido',
   hapticsEnabled: true,
   flipOpponent: false,
 };
 
 export const WIN_POINTS = 12;
 export const DANGER_THRESHOLD = 10;
-export const WIN_DISPLAY_DURATION_MS = 3200;
+export const WIN_DISPLAY_DURATION_MS = 3400;
+
+export const SOUNDBOARD_ITEMS: SoundboardItem[] = [
+  { id: 'truco', label: 'TRUCOOO!', tag: 'Grito' },
+  { id: 'zap-matou', label: 'Zap matou 7!', tag: 'Manilha' },
+  { id: 'amaral', label: 'Amaral!', tag: 'Clássico' },
+  { id: 'toma-marreco', label: 'Toma Marreco!', tag: 'Vitória' },
+  { id: 'pato-quack', label: 'Quack! Pato', tag: 'Correu' },
+  { id: 'pato-risada', label: 'Risada de Pato', tag: 'Zoação' },
+];
 
 export const VARIANT_STAKES: Record<TrucoVariant, StakeStep[]> = {
   paulista: [
