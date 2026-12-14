@@ -1,5 +1,5 @@
 const BASE = '/Marcador_Truco/';
-const CACHE_NAME = 'truco-cache-v6';
+const CACHE_NAME = 'truco-cache-v7';
 const PRECACHE_URLS = [
   BASE,
   BASE + 'index.html',
@@ -7,12 +7,8 @@ const PRECACHE_URLS = [
   BASE + 'manifest.json',
   BASE + 'winner-crest.png',
   BASE + 'sounds/truco.mp3',
-  BASE + 'sounds/zap-matou.mp3',
-  BASE + 'sounds/amaral.mp3',
-  BASE + 'sounds/pato-quack.mp3',
-  BASE + 'sounds/cuak-pato.mp3',
-  BASE + 'sounds/pato-risada.mp3',
-  BASE + 'sounds/toma-marreco.mp3',
+  BASE + 'sounds/toma.mp3',
+  BASE + 'sounds/quack.mp3',
 ];
 
 // Pre-cache on install
