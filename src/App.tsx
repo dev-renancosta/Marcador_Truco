@@ -11,6 +11,7 @@ import { TeamPanel } from './components/TeamPanel';
 import { Vitoria } from './components/Vitoria';
 
 import { useAudio } from './hooks/useAudio';
+import { useBackButton } from './hooks/useBackButton';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { useSpeech } from './hooks/useSpeech';
 import { pedirPermissaoDeMovimento, useTableSlam } from './hooks/useTableSlam';
@@ -38,7 +39,7 @@ import type {
 
 const MAX_UNDO = 40;
 /** A narração espera o grito gravado terminar. */
-const DEPOIS_DO_GRITO = 2800;
+const DEPOIS_DO_GRITO = 3600;
 
 const other = (team: Team): Team => (team === 'us' ? 'them' : 'us');
 
@@ -92,7 +93,7 @@ interface Confirmacao {
 
 export default function App() {
   useWakeLock();
-  const { canInstall, handleInstall } = usePWAInstall();
+  const { installState, install } = usePWAInstall();
 
   const [settings, setSettings] = useState<GameSettings>(hydrateSettings);
   const [state, setState] = useState<GameState>(hydrateGameState);
@@ -102,7 +103,11 @@ export default function App() {
   const [stakeIndex, setStakeIndex] = useState(0);
   const [winner, setWinner] = useState<Team | null>(() => detectWinner(state)); // volta à vitória após recarregar
   const [grito, setGrito] = useState<{ id: GritoId; resumo: string; key: number } | null>(null);
-  const [tela, setTela] = useState<Tela>(null);
+  const [tela, setTela] = useState<Tela>(() =>
+    // Atalho do ícone no Android (manifest.shortcuts)
+    new URLSearchParams(window.location.search).get('tela') === 'gritaria' ? 'gritaria' : null,
+  );
+  const [conviteVisto, setConviteVisto] = useState(() => load('truco_convite', false));
   const [confirmacao, setConfirmacao] = useState<Confirmacao | null>(null);
   const [avisoAjustes, setAvisoAjustes] = useState<string | null>(null);
   const winTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -282,6 +287,24 @@ export default function App() {
     }
     vibrate([55, 30, 75 + nextIndex * 45]);
   };
+
+  useBackButton(tela !== null, () => {
+    setConfirmacao(null);
+    setTela(null);
+  });
+
+  const dispensarConvite = () => {
+    localStorage.setItem('truco_convite', 'true');
+    setConviteVisto(true);
+  };
+  // Convida uma vez só, e nunca no meio de uma queda
+  const convidar =
+    installState === 'pronto' &&
+    !conviteVisto &&
+    !winner &&
+    !tela &&
+    !confirmacao &&
+    state.us.points + state.them.points === 0;
 
   const livre = !winner && !grito && !tela && !confirmacao;
   useTableSlam(settings.slamToCall && livre, handleEscalate);
@@ -486,7 +509,8 @@ export default function App() {
             onRename={rename}
             onReset={resetQueda}
             onEnd={encerrarMesa}
-            onInstall={canInstall ? handleInstall : undefined}
+            installState={installState}
+            onInstall={install}
             onClose={() => setTela(null)}
           />
         )}
@@ -509,6 +533,21 @@ export default function App() {
             }}
             onUndo={undoStack.length > 0 ? handleUndo : undefined}
             onNext={() => finalizeWin(winner)}
+          />
+        )}
+
+        {convidar && (
+          <ConfirmDialog
+            key="convite"
+            title="Truco no seu celular"
+            message="Instale e abra direto da tela inicial, em tela cheia e até sem internet."
+            confirmLabel="Instalar"
+            cancelLabel="Agora não"
+            onConfirm={() => {
+              dispensarConvite();
+              install();
+            }}
+            onCancel={dispensarConvite}
           />
         )}
 

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { THEMES } from '../constants';
+import type { InstallState } from '../hooks/usePWAInstall';
 import type { GameSettings, SoundMode, Team, ThemeId, TrucoVariant } from '../types';
 import { Modal } from './Modal';
 
@@ -11,7 +12,8 @@ interface AjustesProps {
   onRename: (team: Team, name: string) => void;
   onReset: () => void;
   onEnd: () => void;
-  onInstall?: () => void;
+  installState: InstallState;
+  onInstall: () => void;
   onClose: () => void;
 }
 
@@ -61,11 +63,34 @@ export function Ajustes({
   onRename,
   onReset,
   onEnd,
+  installState,
   onInstall,
   onClose,
 }: AjustesProps) {
   return (
     <Modal onClose={onClose} title="Ajustes">
+      {installState !== 'instalado' && (
+        <section className="instalar">
+          <h3>Instale no celular</h3>
+          {installState === 'pronto' && (
+            <button className="botao botao--forte" onClick={onInstall}>
+              Instalar agora
+            </button>
+          )}
+          {installState === 'manual' && (
+            <p>
+              No Android, abra este site no <b>Chrome</b>, toque nos três pontinhos e escolha{' '}
+              <b>Adicionar à tela inicial</b>. Se abriu pelo Instagram ou Facebook, escolha antes <b>Abrir no navegador</b>.
+            </p>
+          )}
+          {installState === 'ios' && (
+            <p>
+              No iPhone, toque em <b>Compartilhar</b> e escolha <b>Adicionar à Tela de Início</b>.
+            </p>
+          )}
+        </section>
+      )}
+
       <section className="grupo">
         <h3>Duplas</h3>
         <div className="grupo__par">
@@ -170,11 +195,6 @@ export function Ajustes({
       </section>
 
       <div className="grupo grupo__lista">
-        {onInstall && (
-          <button className="botao botao--forte" onClick={onInstall}>
-            Instalar no celular
-          </button>
-        )}
         <button className="botao botao--linha" onClick={onReset}>
           Zerar pontos da queda
         </button>

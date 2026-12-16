@@ -659,6 +659,15 @@
   text-align: right;
 }
 
+.instalar {
+  padding: 14px;
+  background: var(--amarelo);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.instalar .botao {
+  width: 100%;
+}
 .grupo__par {
   display: grid;
   grid-template-columns: 1fr 1fr;

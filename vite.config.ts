@@ -24,8 +24,8 @@ function precacheBuildAssets(): Plugin {
       for (const file of files) hash.update(readFileSync(file));
       const assets = files
         .map((file) => path.relative(outDir, file).split(path.sep).join('/'))
-        // og.jpg is only read by link previews; latin-ext is fetched on demand
-        .filter((file) => !/^(sw\.js|og\.jpg|\.nojekyll)$|latin-ext|vietnamese/.test(file));
+        // og.jpg and telas/ are only read by link previews and the install dialog; latin-ext is fetched on demand
+        .filter((file) => !/^(sw\.js|og\.jpg|\.nojekyll)$|^telas\/|latin-ext|vietnamese/.test(file));
 
       const source = readFileSync(swPath, 'utf8');
       const output = source

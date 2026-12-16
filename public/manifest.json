@@ -1,4 +1,7 @@
 {
+  "id": "/Marcador_Truco/",
+  "lang": "pt-BR",
+  "dir": "ltr",
   "name": "Marcador de Truco",
   "short_name": "Truco",
   "description": "O placar de truco paulista que grita junto com você.",
@@ -36,6 +39,51 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "prefer_related_applications": false,
+  "screenshots": [
+    {
+      "src": "/Marcador_Truco/telas/placar.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Placar com os tentos em tampinha"
+    },
+    {
+      "src": "/Marcador_Truco/telas/truco.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Truco em tela cheia, no grito"
+    },
+    {
+      "src": "/Marcador_Truco/telas/doze.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Doze: vale a queda inteira"
+    },
+    {
+      "src": "/Marcador_Truco/telas/vitoria.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Cartaz da vitória para mandar no grupo"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Abrir gritaria",
+      "short_name": "Gritaria",
+      "url": "/Marcador_Truco/?tela=gritaria",
+      "icons": [
+        {
+          "src": "/Marcador_Truco/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }

@@ -180,39 +180,48 @@ export interface Clip {
 
 export const CLIPS: Record<ClipGroup, Clip[]> = {
   truco: [
-    { file: 'truco-1', fala: 'Truuuco!' },
+    { file: 'truco-1', fala: 'Truco!' },
     { file: 'truco-2', fala: 'Truco, ladrão!' },
-    { file: 'truco-3', fala: 'É truco, papudo!' },
+    { file: 'truco-3', fala: 'Truco, marreco!' },
+    { file: 'truco-4', fala: 'Truco! (mesa toda)' },
   ],
   seis: [
-    { file: 'seis-1', fala: 'Seis, pato!' },
-    { file: 'seis-2', fala: 'Seis, marreco!' },
-    { file: 'seis-3', fala: 'Meio pau! Seis!' },
+    { file: 'seis-1', fala: 'Seis!' },
+    { file: 'seis-2', fala: 'Seis, ladrão!' },
+    { file: 'seis-3', fala: 'Seis, marreco!' },
   ],
   nove: [
-    { file: 'nove-1', fala: 'Nooove!' },
-    { file: 'nove-2', fala: 'Nove, e treme na base!' },
+    { file: 'nove-1', fala: 'Nove!' },
+    { file: 'nove-2', fala: 'Nove, ladrão!' },
   ],
-  dez: [{ file: 'dez-1', fala: 'Deeez!' }],
+  dez: [
+    { file: 'dez-1', fala: 'Dez!' },
+  ],
   doze: [
-    { file: 'doze-1', fala: 'Doze, ladrão!' },
-    { file: 'doze-2', fala: 'É doze, vale tudo!' },
+    { file: 'doze-1', fala: 'Doze!' },
+    { file: 'doze-2', fala: 'Doze, ladrão!' },
   ],
   toma: [
-    { file: 'toma-1', fala: 'Toma! Segura essa!' },
-    { file: 'toma-2', fala: 'Chupa essa manga!' },
+    { file: 'toma-2', fala: 'Toma! Segura!' },
+    { file: 'toma-3', fala: 'Toma!' },
   ],
   correu: [
-    { file: 'correu-1', fala: 'Ih, correu!' },
-    { file: 'correu-2', fala: 'Ó o pato!' },
+    { file: 'correu-1', fala: 'Correu! Quá!' },
+    { file: 'correu-2', fala: 'Pato! Correu!' },
   ],
-  onze: [{ file: 'onze-1', fala: 'Ihhh, mão de onze' }],
-  ferro: [{ file: 'ferro-1', fala: 'Mão de ferro!' }],
+  onze: [
+    { file: 'onze-1', fala: 'Mão de onze!' },
+  ],
+  ferro: [
+    { file: 'ferro-1', fala: 'Mão de ferro!' },
+  ],
   vitoria: [
     { file: 'vitoria-1', fala: 'Acabou! É nossa!' },
     { file: 'vitoria-2', fala: 'Levanta da mesa, freguês!' },
   ],
-  lisa: [{ file: 'lisa-1', fala: 'Doze a zero, lavou, tá novo!' }],
+  lisa: [
+    { file: 'lisa-1', fala: 'Doze a zero! Lavou!' },
+  ],
 };
 
 export const GRITARIA: { title: string; groups: ClipGroup[]; color: ColorPair }[] = [

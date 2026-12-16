@@ -208,12 +208,13 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
 
         if (type === 'truco') {
           const lvl = Math.max(1, Math.min(4, intensity));
-          playTableSlam(ctx, now, lvl);
 
+          // O tapa na mesa já vem gravado junto com as vozes
           if (mode === 'divertido') {
             playGroup(group ?? 'truco');
             return;
           }
+          playTableSlam(ctx, now, lvl);
 
           // Classic acoustic tension chord
           const roots = [293.66, 329.63, 392.0, 440.0];
@@ -243,7 +244,6 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
 
         if (type === 'trucoWin') {
           if (mode === 'divertido') {
-            playTableSlam(ctx, now, 1);
             playGroup('toma');
             return;
           }
@@ -286,7 +286,6 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
 
         if (type === 'maoDe11') {
           if (mode === 'divertido' && group) {
-            playTableSlam(ctx, now, 2);
             playGroup(group);
             return;
           }

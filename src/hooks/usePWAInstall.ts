@@ -1,31 +1,62 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+declare global {
+  interface Window {
+    /** Guardado no index.html: o Chrome pode disparar o evento antes do React montar. */
+    installPrompt?: BeforeInstallPromptEvent | null;
+  }
+}
+
+export type InstallState = 'instalado' | 'pronto' | 'ios' | 'manual';
+
+const isStandalone = () =>
+  Boolean(window.matchMedia?.('(display-mode: standalone)').matches) ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
+
+const isIos = () =>
+  /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+function detect(): InstallState {
+  if (isStandalone()) return 'instalado';
+  if (window.installPrompt) return 'pronto';
+  return isIos() ? 'ios' : 'manual';
+}
+
 export function usePWAInstall() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installState, setInstallState] = useState<InstallState>(detect);
 
   useEffect(() => {
-    const handler = (e: Event) => {
+    const onPrompt = (e: Event) => {
       e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
+      window.installPrompt = e as BeforeInstallPromptEvent;
+      setInstallState(detect());
     };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
+    const onInstalled = () => {
+      window.installPrompt = null;
+      setInstallState('instalado');
+    };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
   }, []);
 
-  const handleInstall = useCallback(async () => {
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      const { outcome } = await deferredPrompt.userChoice;
-      if (outcome === 'accepted') {
-        setDeferredPrompt(null);
-      }
-    }
-  }, [deferredPrompt]);
+  const install = useCallback(async () => {
+    const prompt = window.installPrompt;
+    if (!prompt) return;
+    // Cada evento só pode ser usado uma vez; se a pessoa recusar, o Chrome manda outro depois
+    window.installPrompt = null;
+    await prompt.prompt();
+    const { outcome } = await prompt.userChoice;
+    setInstallState(outcome === 'accepted' ? 'instalado' : detect());
+  }, []);
 
-  return { canInstall: !!deferredPrompt, handleInstall };
+  return { installState, install };
 }
