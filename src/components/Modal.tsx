@@ -1,67 +1,37 @@
-import React from 'react';
+import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { ThemePalette } from '../types';
+import { useDialog } from '../hooks/useDialog';
 
 interface ModalProps {
-  children: React.ReactNode;
+  children: ReactNode;
   onClose: () => void;
   title: string;
-  subtitle?: string;
-  theme: ThemePalette;
 }
 
-export function Modal({ children, onClose, title, subtitle, theme }: ModalProps) {
+export function Modal({ children, onClose, title }: ModalProps) {
+  const ref = useDialog<HTMLDivElement>(onClose);
   return (
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.2 }}
-      className="fixed inset-0 z-40 backdrop-blur-md flex flex-col felt-grain"
-      style={{
-        backgroundColor: `${theme.bgBase}F2`,
-        paddingTop: 'max(1.25rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))',
-        paddingLeft: 'max(1.25rem, env(safe-area-inset-left))',
-        paddingRight: 'max(1.25rem, env(safe-area-inset-right))',
-      }}
+      ref={ref}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      tabIndex={-1}
+      className="folha"
+      initial={{ y: '100%' }}
+      animate={{ y: 0 }}
+      exit={{ y: '100%' }}
+      transition={{ type: 'tween', duration: 0.24, ease: [0.2, 0.9, 0.3, 1] }}
     >
-      <div className="max-w-lg w-full mx-auto flex flex-col flex-1 min-h-0">
-        <motion.div
-          initial={{ y: 16, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ duration: 0.25 }}
-          className="flex justify-between items-start mb-6 mt-2 pb-4"
-          style={{ borderBottom: `1px solid ${theme.borderSubtle}` }}
-        >
-          <div>
-            <h2 className="font-editorial font-black text-3xl tracking-tight" style={{ color: theme.inkPrimary }}>
-              {title}
-            </h2>
-            {subtitle && (
-              <p className="text-xs mt-1" style={{ color: theme.inkMuted }}>
-                {subtitle}
-              </p>
-            )}
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2.5 rounded-full active:scale-90 transition-transform"
-            style={{
-              backgroundColor: 'rgba(255,255,255,0.06)',
-              color: theme.inkPrimary,
-              border: `1px solid ${theme.borderSubtle}`,
-            }}
-            aria-label="Fechar"
-          >
-            <X size={20} />
+      <div className="folha__miolo">
+        <header className="folha__topo">
+          <h2>{title}</h2>
+          <button className="icone" onClick={onClose} aria-label="Fechar">
+            <X size={26} strokeWidth={2.8} aria-hidden="true" />
           </button>
-        </motion.div>
-
-        <div className="flex-1 overflow-y-auto pb-8 overscroll-contain">
-          {children}
-        </div>
+        </header>
+        <div className="folha__corpo">{children}</div>
       </div>
     </motion.div>
   );

@@ -1,25 +1,15 @@
 const BASE = '/Marcador_Truco/';
-const CACHE_NAME = 'truco-cache-v9';
-const PRECACHE_URLS = [
-  BASE,
-  BASE + 'index.html',
-  BASE + 'icon.svg',
-  BASE + 'manifest.json',
-  BASE + 'winner-crest.png',
-  BASE + 'textures/felt-emerald.webp',
-  BASE + 'textures/felt-crimson.webp',
-  BASE + 'textures/wood-rail.webp',
-  BASE + 'textures/duck-stamp.png',
-  BASE + 'sounds/truco.mp3',
-  BASE + 'sounds/toma.mp3',
-  BASE + 'sounds/quack.mp3',
-];
+// Filled in by the precacheBuildAssets plugin in vite.config.ts
+const BUILD_ID = '__BUILD_ID__';
+const BUILD_ASSETS = [/* __BUILD_ASSETS__ */];
+const CACHE_NAME = 'truco-cache-' + BUILD_ID;
+const PRECACHE_URLS = [BASE, ...BUILD_ASSETS.map(file => BASE + file)];
 
 // Pre-cache on install
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(PRECACHE_URLS))
+      .then(cache => cache.addAll(PRECACHE_URLS.map(url => new Request(url, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -36,6 +26,25 @@ self.addEventListener('activate', event => {
     }).then(() => clients.claim())
   );
 });
+
+// Safari asks for audio in byte ranges and refuses a plain 200 from the cache
+async function asRange(request, response) {
+  const match = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get('range') || '');
+  if (!match) return response;
+  const body = await response.arrayBuffer();
+  const start = Number(match[1]);
+  const end = match[2] ? Math.min(Number(match[2]), body.byteLength - 1) : body.byteLength - 1;
+  if (start > end) return new Response('', { status: 416 });
+  return new Response(body.slice(start, end + 1), {
+    status: 206,
+    headers: {
+      'Content-Type': response.headers.get('Content-Type') || 'application/octet-stream',
+      'Content-Range': `bytes ${start}-${end}/${body.byteLength}`,
+      'Content-Length': String(end - start + 1),
+      'Accept-Ranges': 'bytes',
+    },
+  });
+}
 
 // Network-first with cache fallback
 self.addEventListener('fetch', event => {
@@ -56,7 +65,7 @@ self.addEventListener('fetch', event => {
   event.respondWith(
     fetch(event.request)
       .then(response => {
-        if (response && response.ok) {
+        if (response && response.status === 200) {
           const resClone = response.clone();
           caches.open(CACHE_NAME).then(cache => {
             cache.put(event.request, resClone);
@@ -66,7 +75,7 @@ self.addEventListener('fetch', event => {
       })
       .catch(() => {
         return caches.match(event.request).then(cachedResponse => {
-          if (cachedResponse) return cachedResponse;
+          if (cachedResponse) return asRange(event.request, cachedResponse);
           if (event.request.mode === 'navigate') {
             return caches.match(BASE + 'index.html');
           }

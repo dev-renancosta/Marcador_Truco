@@ -1,13 +1,8 @@
 import { useRef, useEffect, useCallback } from 'react';
-import type { AudioClipId, SoundMode } from '../types';
+import { CLIPS } from '../constants';
+import type { ClipGroup, SoundMode } from '../types';
 
 export type SoundType = 'point' | 'minus' | 'truco' | 'trucoWin' | 'correu' | 'maoDe11' | 'win' | 'undo' | 'click';
-
-const CLIP_FILES: Record<AudioClipId, string> = {
-  truco: 'sounds/truco.mp3',
-  toma: 'sounds/toma.mp3',
-  quack: 'sounds/quack.mp3',
-};
 
 function createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer {
   const sampleRate = ctx.sampleRate;
@@ -23,8 +18,9 @@ function createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer 
 export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido') {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const noiseBufRef = useRef<AudioBuffer | null>(null);
-  const clipPoolRef = useRef<Partial<Record<AudioClipId, HTMLAudioElement>>>({});
+  const clipPoolRef = useRef<Record<string, HTMLAudioElement>>({});
   const activeClipRef = useRef<HTMLAudioElement | null>(null);
+  const lastTakeRef = useRef<Partial<Record<ClipGroup, string>>>({});
 
   const getCtx = useCallback(() => {
     if (!audioCtxRef.current) {
@@ -43,10 +39,10 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
   }, []);
 
   // Preload MP3 clips lazily
-  const getClipAudio = useCallback((id: AudioClipId): HTMLAudioElement => {
+  const getClipAudio = useCallback((id: string): HTMLAudioElement => {
     let audio = clipPoolRef.current[id];
     if (!audio) {
-      audio = new Audio(`${import.meta.env.BASE_URL}${CLIP_FILES[id]}`);
+      audio = new Audio(`${import.meta.env.BASE_URL}sounds/${id}.mp3`);
       audio.preload = 'auto';
       clipPoolRef.current[id] = audio;
     }
@@ -59,9 +55,7 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
       try {
         getCtx();
         // Warm up clips
-        getClipAudio('truco');
-        getClipAudio('toma');
-        getClipAudio('quack');
+        Object.values(CLIPS).forEach((takes) => takes.forEach((t) => getClipAudio(t.file)));
       } catch {
         // ignore
       }
@@ -89,7 +83,7 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
   }, []);
 
   const playClip = useCallback(
-    (id: AudioClipId, volume = 0.92) => {
+    (id: string, volume = 1) => {
       if (!enabled) return;
       try {
         stopClip();
@@ -103,6 +97,18 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
       }
     },
     [enabled, getClipAudio, stopClip],
+  );
+
+  /** Sorteia um grito do grupo sem repetir o último. */
+  const playGroup = useCallback(
+    (group: ClipGroup) => {
+      const takes = CLIPS[group];
+      const opcoes = takes.length > 1 ? takes.filter((t) => t.file !== lastTakeRef.current[group]) : takes;
+      const take = opcoes[Math.floor(Math.random() * opcoes.length)];
+      lastTakeRef.current[group] = take.file;
+      playClip(take.file);
+    },
+    [playClip],
   );
 
   const playTableSlam = useCallback(
@@ -139,7 +145,7 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
   );
 
   const playSound = useCallback(
-    (type: SoundType, intensity: number = 1) => {
+    (type: SoundType, intensity: number = 1, group?: ClipGroup) => {
       if (!enabled) return;
 
       try {
@@ -205,7 +211,7 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
           playTableSlam(ctx, now, lvl);
 
           if (mode === 'divertido') {
-            playClip('truco', 0.96);
+            playGroup(group ?? 'truco');
             return;
           }
 
@@ -237,7 +243,8 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
 
         if (type === 'trucoWin') {
           if (mode === 'divertido') {
-            playClip('toma', 0.96);
+            playTableSlam(ctx, now, 1);
+            playGroup('toma');
             return;
           }
           // Classic punchy confirmation chord
@@ -258,7 +265,7 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
 
         if (type === 'correu') {
           if (mode === 'divertido') {
-            playClip('quack', 0.98);
+            playGroup('correu');
             return;
           }
 
@@ -278,6 +285,11 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
         }
 
         if (type === 'maoDe11') {
+          if (mode === 'divertido' && group) {
+            playTableSlam(ctx, now, 2);
+            playGroup(group);
+            return;
+          }
           [523.25, 783.99].forEach((freq, i) => {
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
@@ -295,7 +307,7 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
 
         if (type === 'win') {
           if (mode === 'divertido') {
-            playClip('toma', 0.96);
+            playGroup(group ?? 'vitoria');
           }
 
           const notes = [293.66, 369.99, 440.0, 587.33, 659.25];
@@ -362,7 +374,7 @@ export function useAudio(enabled: boolean = true, mode: SoundMode = 'divertido')
         // Audio may be blocked before interaction
       }
     },
-    [enabled, mode, getCtx, playClip, playTableSlam],
+    [enabled, mode, getCtx, playGroup, playTableSlam],
   );
 
   return { playSound, playClip, stopClip };

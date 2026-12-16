@@ -2,11 +2,26 @@ export type Team = 'us' | 'them';
 
 export type TrucoVariant = 'paulista' | 'mineiro';
 
-export type ThemeId = 'clube' | 'boteco' | 'ardosia';
+export type ThemeId = 'lata' | 'feira' | 'madrugada';
 
 export type SoundMode = 'divertido' | 'classico';
 
-export type AudioClipId = 'truco' | 'toma' | 'quack';
+export type ClipGroup =
+  | 'truco'
+  | 'seis'
+  | 'nove'
+  | 'dez'
+  | 'doze'
+  | 'toma'
+  | 'correu'
+  | 'onze'
+  | 'ferro'
+  | 'vitoria'
+  | 'lisa';
+
+export type ArteId = 'tiozao' | 'tia' | 'vovo' | 'caramelo' | 'pato' | 'trofeu';
+
+export type GritoId = 'truco' | 'seis' | 'nove' | 'dez' | 'doze' | 'onze' | 'maoDeDez' | 'ferro' | 'correu';
 
 export interface TeamState {
   name: string;
@@ -19,6 +34,13 @@ export interface GameState {
   us: TeamState;
   them: TeamState;
   dealer: Team;
+  /** Quedas seguidas da mesma dupla. */
+  streak: { team: Team; count: number } | null;
+}
+
+export interface Snapshot {
+  state: GameState;
+  stakeIndex: number;
 }
 
 export interface GameSettings {
@@ -30,6 +52,8 @@ export interface GameSettings {
   showDealer: boolean;
   hapticsEnabled: boolean;
   flipOpponent: boolean;
+  /** Bater na mesa (acelerômetro) pede truco. */
+  slamToCall: boolean;
 }
 
 export interface PointEvent {
@@ -56,34 +80,23 @@ export interface MatchRecord {
 
 export interface StakeStep {
   points: number;
+  /** Nome da aposta em vigor. */
   label: string;
+  /** O que se grita para subir a partir daqui. */
   callLabel: string;
+  grito?: GritoId;
 }
 
-export interface SoundboardItem {
-  id: AudioClipId;
-  label: string;
-  tag: string;
+export interface ColorPair {
+  bg: string;
+  ink: string;
 }
 
-export interface ThemePalette {
+export interface Theme {
   id: ThemeId;
   name: string;
   subtitle: string;
-  bgBase: string;
-  usSurface: string;
-  usSurfaceAlt: string;
-  usAccent: string;
-  usAccentSoft: string;
-  usAccentText: string;
-  themSurface: string;
-  themSurfaceAlt: string;
-  themAccent: string;
-  themAccentSoft: string;
-  themAccentText: string;
-  inkPrimary: string;
-  inkMuted: string;
-  borderSubtle: string;
-  dockBg: string;
-  gold: string;
+  us: ColorPair;
+  them: ColorPair;
+  rail: ColorPair;
 }

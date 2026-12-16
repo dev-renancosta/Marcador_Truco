@@ -1,69 +1,46 @@
 import { motion } from 'motion/react';
-import type { ThemePalette } from '../types';
+import { useDialog } from '../hooks/useDialog';
 
 interface ConfirmDialogProps {
-  title?: string;
+  title: string;
   message: string;
-  confirmLabel?: string;
-  theme: ThemePalette;
+  confirmLabel: string;
+  cancelLabel: string;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-export function ConfirmDialog({
-  title = 'Confirmar ação',
-  message,
-  confirmLabel = 'Confirmar',
-  theme,
-  onConfirm,
-  onCancel,
-}: ConfirmDialogProps) {
+export function ConfirmDialog({ title, message, confirmLabel, cancelLabel, onConfirm, onCancel }: ConfirmDialogProps) {
+  const ref = useDialog<HTMLDivElement>(onCancel);
   return (
     <motion.div
+      className="veu"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm px-5"
+      transition={{ duration: 0.12 }}
       onClick={onCancel}
     >
       <motion.div
-        initial={{ scale: 0.9, opacity: 0, y: 10 }}
-        animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.9, opacity: 0, y: 10 }}
-        transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-        className="rounded-3xl p-6 w-full max-w-sm shadow-2xl"
-        style={{
-          backgroundColor: theme.dockBg,
-          border: `1px solid ${theme.borderSubtle}`,
-        }}
+        ref={ref}
+        role="alertdialog"
+        aria-modal="true"
+        aria-label={title}
+        aria-describedby="confirma-texto"
+        tabIndex={-1}
+        className="bilhete papel"
+        initial={{ scale: 0.9, rotate: -2 }}
+        animate={{ scale: 1, rotate: -1 }}
+        transition={{ type: 'spring', stiffness: 520, damping: 24 }}
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 className="font-editorial font-bold text-xl text-center mb-2" style={{ color: theme.inkPrimary }}>
-          {title}
-        </h3>
-        <p className="text-sm text-center mb-6 leading-relaxed" style={{ color: theme.inkMuted }}>
-          {message}
-        </p>
-        <div className="flex gap-3">
-          <button
-            onClick={onCancel}
-            className="flex-1 py-3 rounded-2xl font-bold text-sm active:scale-95 transition-transform"
-            style={{
-              backgroundColor: 'rgba(255,255,255,0.06)',
-              color: theme.inkPrimary,
-              border: `1px solid ${theme.borderSubtle}`,
-            }}
-          >
-            Cancelar
+        <h3>{title}</h3>
+        <p id="confirma-texto">{message}</p>
+        <div className="bilhete__acoes">
+          <button className="botao botao--linha" onClick={onCancel}>
+            {cancelLabel}
           </button>
-          <button
-            onClick={onConfirm}
-            className="flex-1 py-3 rounded-2xl font-bold text-sm active:scale-95 transition-transform btn-tactile"
-            style={{
-              backgroundColor: theme.themAccent,
-              color: theme.themAccentText,
-            }}
-          >
+          <button className="botao botao--forte" onClick={onConfirm}>
             {confirmLabel}
           </button>
         </div>
