@@ -1,21 +1,18 @@
 {
   "name": "Marcador de Truco",
   "short_name": "Truco",
-  "description": "Marcador de Truco Paulista e Mineiro com aposta da mão, Mão de 11, sons acústicos e histórico.",
+  "description": "O placar de truco paulista que grita junto com você.",
   "start_url": "/Marcador_Truco/",
   "scope": "/Marcador_Truco/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#0C1411",
-  "theme_color": "#0C1411",
-  "categories": ["games", "utilities"],
+  "orientation": "any",
+  "background_color": "#1B45B4",
+  "theme_color": "#1B45B4",
+  "categories": [
+    "games",
+    "utilities"
+  ],
   "icons": [
-    {
-      "src": "/Marcador_Truco/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    },
     {
       "src": "/Marcador_Truco/icon-192.png",
       "sizes": "192x192",
