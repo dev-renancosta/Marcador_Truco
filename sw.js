@@ -1,7 +1,7 @@
 const BASE = '/Marcador_Truco/';
 // Filled in by the precacheBuildAssets plugin in vite.config.ts
-const BUILD_ID = 'bb5215f272';
-const BUILD_ASSETS = ["arte/caramelo.webp", "arte/papel.webp", "arte/pato.webp", "arte/tia.webp", "arte/tiozao.webp", "arte/trofeu.webp", "arte/vovo.webp", "assets/archivo-latin-wdth-normal-DY7AcnAa.woff2", "assets/index-BvkBAfE1.css", "assets/index-CfPCvmc0.js", "icon-192.png", "icon-512.png", "icon-maskable-192.png", "icon-maskable-512.png", "index.html", "manifest.json", "sounds/correu-1.mp3", "sounds/correu-2.mp3", "sounds/dez-1.mp3", "sounds/doze-1.mp3", "sounds/doze-2.mp3", "sounds/ferro-1.mp3", "sounds/lisa-1.mp3", "sounds/nove-1.mp3", "sounds/nove-2.mp3", "sounds/onze-1.mp3", "sounds/seis-1.mp3", "sounds/seis-2.mp3", "sounds/seis-3.mp3", "sounds/toma-1.mp3", "sounds/toma-2.mp3", "sounds/truco-1.mp3", "sounds/truco-2.mp3", "sounds/truco-3.mp3", "sounds/vitoria-1.mp3", "sounds/vitoria-2.mp3"];
+const BUILD_ID = '4e32791c93';
+const BUILD_ASSETS = ["arte/caramelo.webp", "arte/papel.webp", "arte/pato.webp", "arte/tia.webp", "arte/tiozao.webp", "arte/trofeu.webp", "arte/vovo.webp", "assets/archivo-latin-wdth-normal-DY7AcnAa.woff2", "assets/index-FXRrfiP1.css", "assets/index-aJfq01kj.js", "icon-192.png", "icon-512.png", "icon-maskable-192.png", "icon-maskable-512.png", "index.html", "manifest.json", "sounds/correu-1.mp3", "sounds/correu-2.mp3", "sounds/dez-1.mp3", "sounds/doze-1.mp3", "sounds/doze-2.mp3", "sounds/ferro-1.mp3", "sounds/lisa-1.mp3", "sounds/nove-1.mp3", "sounds/nove-2.mp3", "sounds/onze-1.mp3", "sounds/seis-1.mp3", "sounds/seis-2.mp3", "sounds/seis-3.mp3", "sounds/toma-2.mp3", "sounds/toma-3.mp3", "sounds/truco-1.mp3", "sounds/truco-2.mp3", "sounds/truco-3.mp3", "sounds/truco-4.mp3", "sounds/vitoria-1.mp3", "sounds/vitoria-2.mp3"];
 const CACHE_NAME = 'truco-cache-' + BUILD_ID;
 const PRECACHE_URLS = [BASE, ...BUILD_ASSETS.map(file => BASE + file)];
 
